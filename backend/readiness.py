@@ -4,6 +4,8 @@ from tempfile import TemporaryFile
 
 import psycopg
 
+from schema import compatible
+
 
 def ready() -> bool:
     try:
@@ -12,6 +14,6 @@ def ready() -> bool:
             probe.flush()
         password = Path(os.environ["DB_PASSWORD_FILE"]).read_text().strip()
         with psycopg.connect(password=password, connect_timeout=3) as conn:
-            return conn.execute("SELECT 1").fetchone() == (1,)
+            return compatible(conn)
     except (OSError, psycopg.Error):
         return False

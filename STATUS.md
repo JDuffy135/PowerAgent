@@ -6,13 +6,13 @@
 
 | Item | Status |
 | --- | --- |
-| Stage | Development stack verified in a disposable Ubuntu VM. Awaiting the next implementation request. |
-| Completed implementation phases | 1 of 20 |
+| Stage | Database foundation verified on a disposable Ubuntu VM. Awaiting the next implementation request. |
+| Completed implementation phases | 2 of 20 |
 | Active phase | None |
-| Last completed work | [01 · Project scaffolding and Docker environment](#phase-01) |
-| Next phase | [02 · Database schema and migrations](#phase-02), pending owner request |
-| First action | When requested, read the Phase 02 references and rerun the smoke test with Docker access before adding migrations. |
-| Known blockers | None for Phase 01. Direct desktop runs need Docker socket access and Buildx. |
+| Last completed work | [02 · Database schema and migrations](#phase-02) |
+| Next phase | [03 · Authentication and account isolation](#phase-03), pending owner request |
+| First action | Once requested, read the Phase 03 references and run the database and stack tests in a Docker-enabled environment. |
+| Known blockers | None for Phase 02. Direct desktop Docker runs still need daemon access and Buildx. |
 
 ## 2. Implementation roadmap
 
@@ -21,7 +21,7 @@ Follow the numbered order by default. **Depends on** lists the immediate prerequ
 | Phase | Deliverable | Depends on | Status | Verification evidence |
 | --- | --- | --- | --- | --- |
 | [01](#phase-01) | Project scaffolding and Docker environment | — | Complete | [Smoke test](scripts/smoke) passed twice on Ubuntu, including HTTPS and restart persistence. See [handoff](#7-agent-handoff). |
-| [02](#phase-02) | Database schema and migrations | 01 | Not started | — |
+| [02](#phase-02) | Database schema and migrations | 01 | Complete | [Database tests](scripts/test-db) and [smoke test](scripts/smoke) passed on PostgreSQL 17.12. See [handoff](#7-agent-handoff). |
 | [03](#phase-03) | Authentication and account isolation | 02 | Not started | — |
 | [04](#phase-04) | Application shell and navigation | 03 | Not started | — |
 | [05](#phase-05) | Profile, onboarding and units | 04 | Not started | — |
@@ -211,7 +211,10 @@ Run the complete local release suite on a recorded build and model configuration
 
 - **Phase 01 development stack.** [Compose](compose.yaml) runs the API and internal worker from one Python image definition. [Caddy](frontend/Caddyfile) serves the compiled React bundle and forwards API traffic on one loopback HTTPS origin. No application routes beyond readiness. The [default override](compose.override.yaml) adds PostgreSQL with pgvector available. The application login is separate from the database administrator. Both Python services check the same database and private upload path.
 - **First install and restart.** [Initialization](scripts/init-dev) creates project-specific external volumes and random credentials under an owner-only directory. Reuse the same project name and private directory. Keep the CA key inside the certificates volume. Normal startup must fail if a volume is missing. Use only disposable development data until deployment safeguards are verified.
-- **Later phases.** Schema and extension activation start in Phase 02. The worker only provides an internal readiness endpoint. LangGraph, Ollama and model sizing remain open.
+- **Phase 02 migrations.** [Offline runner](scripts/migrate) applies consecutive, checksummed [SQL files](backend/migrations/) in a single transaction with a migration lock. Only the operator uses the local database administrator. The API and worker [check readiness](backend/schema.py) without applying DDL. PostgreSQL inherits the installation host’s calendar zone at initial migration. Use a new file starting with `003_` for the next change.
+- **Storage protection.** The [manual copy procedure](README.md#schema-upgrades) restores a trusted custom dump in a network-isolated temporary container, compares [table contents](scripts/snapshot.sql), verifies pending UUID file references and private file hashes and records the verified source version. Keep writers paused. Only new empty test installations can opt into permanent disposable mode. Never use it with real records.
+- **Identity and precision.** `accounts.user_id` is the stable owner UUID. Other editable rows use UUIDs and database-managed revision counters. Parent workout revisions advance on child mutations. Use owner and revision predicates and lock the workout before structural edits. Owner-qualified foreign keys enforce relationships. Session authorization and read filtering remain Phase 03 responsibilities. Store original decimal inputs and units. PostgreSQL generated columns use `canonical` and `elapsed_seconds`. Keep display rounding out of storage.
+- **Later phases.** Extend these foundations incrementally for feature-specific data, correction history and import decisions. The worker only provides an internal readiness endpoint. LangGraph, Ollama and model sizing remain open.
 
 - **Feature boundaries.** Hosted inference and a confirmed single-value Chat correction are [optional](docs/01-product-and-user-experience/MVP-Scope.md#6-optional-mvp-capabilities). The required workflow must run locally.
 - **Across phases.** Add account isolation, source traceability, privacy protections, and regression tests as each feature appears. Phases 19 and 20 verify the integrated system.
@@ -219,23 +222,23 @@ Run the complete local release suite on a recorded build and model configuration
 ## 5. Known issues and technical debt
 
 - **Reference data.** The [log evaluation](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md#reference-counts-for-the-original-log) established structural counts and examples for Phases 12–13. It did not verify an application importer. The original dates of the April 19 and July 19 ride pairs need lifter review during import.
-- **Local environment.** No Git metadata. On the desktop, Docker 29.1.3 denied socket access to the current account and the Buildx plugin was absent. Use a Docker-enabled environment with Buildx. Host permissions were left unchanged.
+- **Local environment.** Git metadata is present as of Phase 02 (baseline `a2c69e5`). The design files now live in [docs](docs/). On the desktop, Docker 29.1.3 denied socket access to the current account and the Buildx plugin was absent. Use a Docker-enabled environment with Buildx. Host permissions were left unchanged.
 
 ## 6. Development and testing instructions
 
 Run from the repository root unless noted. See the [setup guide](README.md). The verified environment was a disposable Ubuntu 24.04.5 LTS amd64 VM with Docker Engine and CLI 29.1.3, Compose 2.40.3, Buildx 0.30.1, Bash, Python 3.12.3, curl 8.5.0 and OpenSSL 3.0.13. The first build requires internet access.
 
-The Phase 01 build uses digest-pinned images. Verified versions were Node 22.24.0, npm 10.9.9, React 19.3.1, TypeScript 7.1.2, esbuild 0.28.2, Caddy 2.11.9, Python 3.12.16, FastAPI 0.168.4, Uvicorn 0.58.0, Psycopg 3.3.11, PostgreSQL 17.12 and pgvector 1.0.0 available. See [npm lock](frontend/package-lock.json) and [Python pins](backend/requirements.txt).
+The development build uses digest-pinned images. Verified versions were Node 22.24.0, npm 10.9.9, React 19.3.1, TypeScript 7.1.2, esbuild 0.28.2, Caddy 2.11.9, Python 3.12.16, FastAPI 0.168.4, Uvicorn 0.58.0, Psycopg 3.3.11, PostgreSQL 17.12 and pgvector 1.0.0 enabled. See [npm lock](frontend/package-lock.json) and [Python pins](backend/requirements.txt).
 
 | Operation | Verified commands and expected result |
 | --- | --- |
 | Check configuration | `docker compose config --quiet` and `docker compose -f compose.yaml config --quiet` validate the local stack and base definition respectively. |
-| Install once | `cp .env.example .env` then `scripts/init-dev` on fresh storage. A second initialization refuses existing volumes. |
+| Install once | `cp .env.example .env` then `scripts/init-dev` on fresh storage. A second initialization refuses existing volumes. Apply migrations below before starting the whole stack. |
 | Build and start | `docker compose up -d --build --wait` then `docker compose ps`. Four healthy services, only 127.0.0.1 port 8443 published by default. |
 | Check HTTPS | `docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > .private/root.crt` then `curl --cacert .private/root.crt https://localhost:8443/api/health` returns status ok. |
 | Stop and restart | `docker compose down` then `docker compose up -d --wait`. Reuse the same volumes and CA. |
-| Automated checks | `scripts/smoke` builds and recreates a separate disposable installation. For frontend checks alone run `npm ci && npm run build` in [frontend](frontend/) (also passed locally with Node 22.22.2 and npm 10.9.7). |
-| Initialize or migrate storage | Phase 02 will record fresh setup and upgrade steps. Follow the [manual copy requirement](docs/05-running-and-validating-the-application/Deployment-and-Privacy.md#moving-the-database-or-upgrading-the-application) for existing user data. |
+| Automated checks | `scripts/test-db` checks the schema, ownership, revisions, decimal precision and migration safeguards. `scripts/smoke` builds and recreates a separate disposable installation. For frontend checks alone run `npm ci && npm run build` in [frontend](frontend/) (also passed locally with Node 22.22.2 and npm 10.9.7). |
+| Initialize or migrate storage | For empty storage run `docker compose build api`, `docker compose up -d --wait db`, then `scripts/migrate`. For populated installations follow the [upgrade steps](README.md#schema-upgrades) with writers stopped and `scripts/migrate --verified-copy "$copy"`. Follow the [manual copy requirement](docs/05-running-and-validating-the-application/Deployment-and-Privacy.md#moving-the-database-or-upgrading-the-application) for existing user data. |
 | Run the local release suite | Follow the [repeatable setup](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md#prepare-a-repeatable-run). Add the verified commands and results location as the suite develops. |
 
 **Release rules.** All 22 checks are untested against an application. Exact requirements must pass every time. Each applicable model-dependent quality scenario needs at least four successful trials out of five. A fabricated personal fact or citation, unauthorized change, or disclosure fails the evaluation. See [recording results and deciding readiness](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md#record-results-and-decide-readiness).
@@ -244,11 +247,11 @@ The Phase 01 build uses digest-pinned images. Verified versions were Node 22.24.
 
 | Handoff item | Latest update |
 | --- | --- |
-| Session | Phase 01 complete · 2026-12-24 |
-| Work completed | Clean Compose build and restart verified on Ubuntu with synthetic data only. No personal data, accounts, application tables, migrations or model integration. |
-| Files and decisions | [README](README.md), [.env.example](.env.example), [.gitignore](.gitignore), [base Compose](compose.yaml), [local override](compose.override.yaml), [frontend and Caddy](frontend/), [API, worker and database login](backend/), [initialization](scripts/init-dev), [smoke test](scripts/smoke) and this tracker. No change to specified product behavior. |
-| Verification | Section 6 commands passed. Two smoke runs, including a final run with pinned images, verified the HTML and bundle, CA-verified HTTPS, API, internal worker request, database queries, pgvector availability and loopback-only publishing. After container recreation the same CA validated HTTPS, the cluster identifier matched and the worker read the synthetic file written by the API container. Smoke resources cleaned up. |
-| Failure checks | On a separate disposable project, repeated initialization refused existing storage. After `docker compose stop db`, the proxied health endpoint returned HTTP 503. A full restart recovered. After shutdown and removal of only the disposable upload volume, `docker compose up -d --wait` refused startup with the missing volume named. The public schema contained zero tables. |
-| Outstanding work | No pre-existing regression suite. The desktop daemon was inaccessible, so runtime checks used a fresh Ubuntu VM, removed after testing. Browser trust on the Mac, LAN exposure, encrypted storage and separate database operation remain for Phase 19. A01–A22 require later features. |
-| Next action | Wait for an explicit Phase 02 request. Read its references, confirm Docker access and run `scripts/smoke`. Use disposable databases for migration tests and follow the verified manual copy rule for existing user data. |
-| Stop point | Phase 02 has not started. |
+| Session | Phase 02 complete · 2026-12-24 · baseline `a2c69e5` |
+| Work completed | Added transactional, append-only migrations, activated pgvector and established personal record relationships, immutable IDs, revision checks and decimal storage. No auth implementation or real data migration. |
+| Files and decisions | [Records](backend/migrations/001_records.sql), [quantities](backend/migrations/002_quantities.sql), [runner](scripts/migrate), [restore comparison](scripts/snapshot.sql), [schema](backend/schema.py), [readiness](backend/readiness.py), [Dockerfile](backend/Dockerfile), [build context](backend/.dockerignore), [smoke](scripts/smoke), [database suite](scripts/test-db), [assertions](tests/database.py), [README](README.md) and this tracker. Product specifications unchanged. |
+| Verification | In a disposable Ubuntu 24.04.5 VM, `scripts/smoke` passed before and after the changes. The final run created schema 2 from empty storage and verified HTTPS, API, worker, PostgreSQL 17.12, active vector 1.0.0 and restart continuity. `scripts/test-db` passed a populated 1 → 2 upgrade, verified isolated restore, pending file checks, repeat run, intentional DDL rollback, history drift, foreign ownership, shared dates, open ranges, merged and continued days, rounds, revisions, precision and validation. Fixed a nullable week constraint that initially blocked unassigned workouts. |
+| Safeguards | Missing, corrupt and stale dumps or private files blocked migration. Tested `scripts/migrate --disposable --to 1` followed by synthetic data and `scripts/migrate` in a separate project. Also ran the README setup and manual copy commands on a VM with America/New_York time, then tested a temporary third SQL file against populated schema 2. Verified a 92.5000 kg reading survived unchanged. The probe file existed only in the VM, which was removed. |
+| Other checks | Both Compose configuration checks in section 6, `bash -n scripts/test-db`, `bash -n scripts/smoke`, `python3 -m py_compile scripts/migrate backend/*.py tests/database.py` and `git diff --check` passed. Desktop socket access remains unavailable. No live data, remote database, browser authentication or release checks were exercised. Those require later phases. |
+| Next action | On explicit request, read [Phase 03](#phase-03) references and rerun both suites. Append migration 003 for authentication using `accounts.user_id`. Scope access by session, test two accounts, invitation reuse, reset invalidation, sign-out and incomplete setup. |
+| Stop point | Phase 03 has not started. |

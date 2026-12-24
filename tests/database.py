@@ -1,0 +1,147 @@
+"""Run against the disposable DB through scripts/test-db, as the app role."""
+
+import os
+from decimal import Decimal
+from pathlib import Path
+from uuid import uuid4
+
+import psycopg
+from readiness import ready
+
+assert ready()
+db = psycopg.connect(password=Path(os.environ["DB_PASSWORD_FILE"]).read_text().strip())
+db.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+
+def one(query, *values):
+    return db.execute(query, values).fetchone()[0]
+
+
+def reject(query, *values, error=psycopg.IntegrityError):
+    try:
+        with db.transaction():
+            db.execute(query, values)
+    except error:
+        return
+    raise AssertionError(query)
+
+
+def insert(table, **fields):
+    columns = ", ".join(fields)
+    params = ", ".join(["%s"] * len(fields))
+    return one(f"INSERT INTO {table} ({columns}) VALUES ({params}) RETURNING id", *fields.values())
+
+
+a, b = [one("INSERT INTO accounts DEFAULT VALUES RETURNING user_id") for _ in range(2)]
+date = "2025-01-01"
+reject("UPDATE schema_migrations SET checksum='bad'", error=psycopg.errors.InsufficientPrivilege)
+reject("UPDATE accounts SET user_id=%s WHERE user_id=%s", uuid4(), a,
+       error=psycopg.errors.InsufficientPrivilege)
+block = insert("blocks", user_id=a, name="Open", starts_on=date)
+assert one("SELECT ends_on FROM blocks WHERE id=%s", block) is None
+reject("INSERT INTO blocks(user_id,name,starts_on) VALUES (%s,'future',current_date+1)", a)
+reject("UPDATE blocks SET ends_on=starts_on-1 WHERE id=%s", block)
+insert("phases", user_id=a, name="Open", starts_on=date)
+insert("phases", user_id=a, name="Overlap", starts_on=date, ends_on=date)
+reject("INSERT INTO workouts(user_id,logged_on,block_id) VALUES (%s,%s,%s)", b, date, block)
+reject("INSERT INTO workouts(user_id,logged_on,week) VALUES (%s,%s,1)", a, date)
+reject("INSERT INTO workouts(user_id,logged_on,block_id) VALUES (%s,'2024-12-31',%s)", a, block)
+w, continued = [insert("workouts", user_id=a, logged_on=date, block_id=block, week=3)
+                for _ in range(2)]
+unlabelled = insert("workouts", user_id=a, logged_on=date, block_id=block)
+day = "INSERT INTO program_days VALUES (%s,%s,3,%s)"
+for workout, number in [(w, 4), (w, 5), (continued, 5)]:
+    db.execute(day, (a, workout, number))
+reject(day, a, w, 4)
+reject(day, a, unlabelled, 5)
+reject(day, b, w, 4)
+reject("UPDATE workouts SET week=NULL WHERE id=%s", w)
+reject("UPDATE blocks SET starts_on='2025-01-02' WHERE id=%s", block)
+reject("UPDATE workouts SET user_id=%s WHERE id=%s", b, unlabelled)
+reject("UPDATE workouts SET id=%s WHERE id=%s", uuid4(), w)
+assert one("SELECT count(*) FROM workouts WHERE user_id=%s AND logged_on=%s", a, date) == 3
+
+exercise = insert("exercises", user_id=a, name="Lift")
+foreign = insert("exercises", user_id=b, name="Lift")
+group = insert("activity_groups", user_id=a, workout_id=w, kind="superset")
+activity = "INSERT INTO activities(user_id,workout_id,exercise_id,group_id,position) VALUES (%s,%s,%s,%s,1)"
+reject(activity, a, w, foreign, group)
+reject(activity, a, continued, exercise, group)
+x, y = [insert("activities", user_id=a, workout_id=w, exercise_id=exercise, group_id=group,
+               position=p) for p in (1, 2)]
+upload = insert("uploads", user_id=a, record_type="workout")
+reject("INSERT INTO source_occurrences(user_id,upload_id,excerpt) VALUES (%s,%s,'x')", b, upload)
+source = insert("source_occurrences", user_id=a, upload_id=upload, excerpt="synthetic")
+other = insert("workouts", user_id=b, logged_on=date)
+reject("INSERT INTO workout_sources VALUES (%s,%s,%s)", b, other, source)
+db.execute("INSERT INTO workout_sources VALUES (%s,%s,%s)", (a, w, source))
+
+revision = "SELECT revision FROM workouts WHERE id=%s"
+before = one(revision, w)
+s = insert("activity_sets", user_id=a, workout_id=w, activity_id=x, group_id=group,
+           round_number=2, position=1, resistance="weight", load=Decimal("92.5000"),
+           load_unit="kg", load_meaning="per_side", reported_reps=Decimal("0.99"),
+           full_reps=0, partial=True, partial_fraction=Decimal("0.99"), rpe=8, rpe_kind="range", rpe_end=9)
+assert one(revision, w) > before
+assert db.execute("UPDATE workouts SET notes='stale' WHERE id=%s AND revision=%s", (w, before)).rowcount == 0
+partner = insert("activity_sets", user_id=a, workout_id=w, activity_id=y, group_id=group,
+                 round_number=2, position=1, reported_reps=14)
+before = one(revision, w)
+db.execute("UPDATE activity_sets SET notes='edited' WHERE id=%s", (s,))
+assert one(revision, w) > before
+assert one("SELECT reported_reps FROM activity_sets WHERE id=%s AND round_number=2", partner) == 14
+assert one("""SELECT count(*) FROM activity_sets s WHERE user_id=%s AND workout_id IN
+    (SELECT workout_id FROM program_days WHERE user_id=%s AND day IN (4,5))""", a, a) == 2
+assert one("SELECT reported_reps FROM activity_sets WHERE id=%s", s) == Decimal("0.99")
+assert one("SELECT round(load_lb*0.45359237,4) FROM activity_sets WHERE id=%s", s) == Decimal("92.5000")
+reject("UPDATE activity_sets SET workout_id=%s WHERE id=%s", continued, s)
+for change in ["load_unit='cm'", "load=-1", "duration_input='-1'", "duration_input='10:60'", "reported_reps=-1",
+               "rpe=11", "rpe_end=7", "rpe_kind='<',rpe=0,rpe_end=NULL",
+               "load_meaning='assistance',load=0", "distance_unit='kg',distance=1"]:
+    reject(f"UPDATE activity_sets SET {change} WHERE id=%s", s)
+db.execute("UPDATE activity_sets SET load=0,load_meaning='added',rpe=0,rpe_end=10 WHERE id=%s", (s,))
+assert one("SELECT load_lb FROM activity_sets WHERE id=%s", s) == 0
+assert one("SELECT load_lb FROM activity_sets WHERE id=%s", partner) is None
+
+for entered, seconds in [("0.0100", "0.0100"), ("30:00", "1800"), ("1:02:03.45", "3723.45")]:
+    assert one("UPDATE activity_sets SET duration_input=%s WHERE id=%s RETURNING duration_seconds",
+               entered, partner) == Decimal(seconds)
+assert one("UPDATE activity_sets SET distance=1609.344,distance_unit='m' WHERE id=%s RETURNING distance_mi",
+           partner) == 1
+before = one(revision, w)
+db.execute("SET CONSTRAINTS ALL DEFERRED")
+db.execute("UPDATE activities SET position=3-position WHERE workout_id=%s", (w,))
+db.execute("SET CONSTRAINTS ALL IMMEDIATE")
+assert one(revision, w) > before
+assert one("SELECT position FROM activities WHERE id=%s", x) == 2
+
+profile = insert("profiles", user_id=a, height=Decimal("10.5"), height_feet=5, height_unit="in")
+assert one("SELECT height_in FROM profiles WHERE id=%s", profile) == Decimal("70.5")
+reject("INSERT INTO profiles(user_id) VALUES (%s)", a)
+reject("UPDATE profiles SET height=0,height_feet=NULL WHERE id=%s", profile)
+for unit, factor in [("kg","0.45359237"), ("cm","2.54"), ("km","1.609344"), ("m","1609.344")]:
+    for value in [Decimal("92.500000"), Decimal("0.0000000000000000000000000123")]:
+        assert one("SELECT round(canonical(%s,%s)*%s,scale(%s))", value, unit, Decimal(factor), value) == value
+for _ in range(2):
+    reading = insert("weigh_ins", user_id=a, logged_on=date, weight=Decimal("92.5000"), unit="kg")
+for units in ["imperial", "metric"] * 3:
+    db.execute("UPDATE profiles SET display_units=%s WHERE id=%s", (units, profile))
+assert one("SELECT weight::text FROM weigh_ins WHERE id=%s AND revision=1", reading) == "92.5000"
+for bad in ["0","-1","NaN","Infinity"]:
+    reject("UPDATE weigh_ins SET weight=%s WHERE id=%s", bad, reading)
+measure = insert("circumferences", user_id=a, logged_on=date, measurement=Decimal("35.8775"),
+                 unit="cm", site="arm", side="both")
+assert one("SELECT measurement_in FROM circumferences WHERE id=%s", measure) == Decimal("14.125")
+meal = insert("nutrition", user_id=a, logged_on=date, protein_g=150, carbohydrate_g=250, fat_g=60)
+assert one("SELECT estimated_kcal FROM nutrition WHERE id=%s", meal) == 2140
+insert("nutrition", user_id=b, logged_on=date, supplied_kcal=0)
+reject("INSERT INTO nutrition(user_id,logged_on,supplied_kcal) VALUES (%s,%s,1)", a, date)
+reject("UPDATE nutrition SET fat_g=NULL WHERE id=%s", meal)
+db.execute("UPDATE nutrition SET supplied_kcal=2000, fat_g=0 WHERE id=%s", (meal,))
+assert one("SELECT estimated_kcal FROM nutrition WHERE id=%s", meal) is None
+db.execute("DELETE FROM workouts WHERE id=%s", (w,))
+assert one("SELECT count(*) FROM activity_sets WHERE workout_id=%s", w) == 0
+assert one("SELECT count(*) FROM workouts WHERE id=%s", continued) == 1
+db.rollback()
+db.close()
+print("Ownership, membership, revisions, dates and decimal checks passed")

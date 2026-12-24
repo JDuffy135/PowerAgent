@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Exercise actual PostgreSQL migrations in a new Compose project.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+export PRIVATE_DIR="$tmp/private"
+export COMPOSE_PROJECT_NAME="pa-db-test-$(openssl rand -hex 8)"
+export COMPOSE_FILE=compose.yaml:compose.override.yaml
+export PGHOST=db PGPORT=5432 PGSSLMODE=disable
+
+cleanup() {
+  docker compose down --rmi local
+  for suffix in database uploads certificates; do
+    docker volume rm "${COMPOSE_PROJECT_NAME}_$suffix"
+  done
+  rm -r "$tmp"
+}
+
+sql() {
+  docker compose exec -T db psql -v ON_ERROR_STOP=1 -XqAt -U postgres -d poweragent -c "$1"
+}
+
+refuse() {
+  local expected=$1
+  shift
+  if scripts/migrate "$@" > "$tmp/output" 2>&1; then
+    echo "Expected migration refusal" >&2
+    exit 1
+  fi
+  grep -F "$expected" "$tmp/output"
+  [[ $(sql "SELECT count(*) FROM schema_migrations") == 1 ]]
+  [[ $(sql "SELECT to_regtype('amount') IS NULL") == t ]]
+}
+
+scripts/init-dev
+trap cleanup EXIT
+docker compose build api
+docker compose up -d --wait db
+api=(docker compose run --rm -T --no-deps api)
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+scripts/migrate --to 1
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+
+# A late DDL collision must roll back preceding changes and the ledger.
+sql "CREATE VIEW profiles AS SELECT 1 AS collision"
+refuse 'already exists'
+sql "DROP VIEW profiles"
+
+key=00000000-0000-4000-8000-000000000123
+sql "INSERT INTO accounts DEFAULT VALUES;
+     INSERT INTO workouts(user_id,logged_on,description)
+         SELECT user_id, current_date, 'synthetic' FROM accounts;
+     INSERT INTO uploads(user_id,record_type,private_file)
+         SELECT user_id, 'workout', '$key' FROM accounts"
+refuse 'Missing private files'
+"${api[@]}" sh -c "echo synthetic > /private/uploads/$key"
+refuse 'requires --verified-copy'
+refuse 'Only a new' --disposable
+copy="$tmp/copy"
+mkdir -p "$copy/uploads"
+verify=(--verified-copy "$copy")
+refuse 'Missing preserved' "${verify[@]}"
+echo stale > "$copy/uploads/$key"
+refuse 'Stale private' "${verify[@]}"
+"${api[@]}" tar -C /private/uploads -cf - . | tar -C "$copy/uploads" -xf -
+echo unusable > "$copy/database.dump"
+refuse 'Migration failed' "${verify[@]}"
+dump() {
+  docker compose exec -T db pg_dump -U postgres -Fc poweragent > "$copy/database.dump"
+}
+dump
+sql "UPDATE workouts SET description='revised'"
+refuse 'differs from the source' "${verify[@]}"
+dump
+scripts/migrate "${verify[@]}"
+scripts/migrate
+[[ $(sql "SELECT description FROM workouts") == revised ]]
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '002%'") == 1 ]]
+[[ $(sql "SELECT private_file FROM uploads") == "$key" ]]
+"${api[@]}" python < tests/database.py
+sql "UPDATE schema_migrations SET checksum='changed' WHERE name LIKE '001%'"
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+if scripts/migrate; then exit 1; fi
+echo "Upgrade, restore verification, rollback and drift checks passed"

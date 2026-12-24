@@ -16,6 +16,9 @@ cleanup() {
 }
 scripts/init-dev
 trap cleanup EXIT
+docker compose build api
+docker compose up -d --wait db
+scripts/migrate
 docker compose up -d --build --wait --wait-timeout 120
 
 check_stack() {
@@ -41,7 +44,7 @@ import urllib.request
 urllib.request.urlopen("http://worker:8001/health", timeout=5)
 '
   docker compose exec -T db psql -U postgres -d poweragent -Atc \
-    "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'" | grep -E '^[0-9]+\.'
+    "SELECT extversion FROM pg_extension WHERE extname = 'vector'" | grep -E '^[0-9]+\.'
 }
 
 docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > "$tmp/ca.crt"
@@ -60,4 +63,4 @@ docker compose up -d --wait --wait-timeout 120
 check_stack
 [[ "$before" == "$(cluster_id)" ]]
 docker compose exec -T worker sh -c 'grep -Fx synthetic "$UPLOAD_DIR/probe"'
-echo "Smoke passed. HTTPS, API, worker, PostgreSQL, pgvector availability and storage verified."
+echo "Smoke passed. HTTPS, API, worker, PostgreSQL, pgvector activation and storage verified."

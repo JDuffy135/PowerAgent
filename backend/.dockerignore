@@ -3,3 +3,5 @@
 !api.py
 !worker.py
 !readiness.py
+!schema.py
+!migrations/

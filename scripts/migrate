@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Offline migration of the local Compose database. Never run on app startup."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+sys.path.insert(0, str(ROOT / "backend"))
+from schema import migrations
+
+COMPOSE = ["docker", "compose"]
+DB = [*COMPOSE, "exec", "-T", "db"]
+SNAPSHOT = (ROOT / "scripts/snapshot.sql").read_text()
+
+
+def run(cmd, **options):
+    return subprocess.run(cmd, check=True, stdout=subprocess.PIPE, **options).stdout.strip()
+
+
+def sql(statement, container=DB):
+    return run([*container, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
+                "-U", "postgres", "-d", "poweragent"], input=statement.encode()).decode()
+
+
+def history():
+    if sql("SELECT to_regclass('public.schema_migrations') IS NULL") == "t":
+        return []
+    return [tuple(line.split("|")) for line in
+            sql("SELECT name, checksum FROM schema_migrations ORDER BY name").splitlines()]
+
+
+def host_timezone():
+    # Ubuntu normally symlinks /etc/localtime to the installed zoneinfo file.
+    zone = str(Path("/etc/localtime").resolve().relative_to("/usr/share/zoneinfo"))
+    if not re.fullmatch(r"[A-Za-z0-9_+/-]+", zone):
+        sys.exit("Cannot determine the Ubuntu host time zone")
+    return zone
+
+
+def verify_dump(directory, image):
+    # Restore only a trusted owner-created copy. No host mounts, network or
+    # persistent data volume. The working database receives no restore writes.
+    with (directory / "database.dump").open("rb") as dump:
+        cid = run(["docker", "run", "-d", "--rm", "--network", "none", "--log-driver", "none",
+                   "-e", f"TZ={host_timezone()}", "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-e", "POSTGRES_DB=poweragent",
+                   image]).decode()
+        isolated = ["docker", "exec", "-i", cid]
+        try:
+            for _ in range(60):
+                if subprocess.call([*isolated, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
+                                   stdout=subprocess.DEVNULL) == 0:
+                    break
+                time.sleep(1)
+            else:
+                sys.exit("Isolated PostgreSQL failed to start")
+            sql("CREATE ROLE poweragent", isolated)
+            run([*isolated, "pg_restore", "--exit-on-error", "-U", "postgres", "-d", "poweragent"],
+                stdin=dump, stderr=subprocess.DEVNULL)
+            return json.loads(sql("BEGIN; " + SNAPSHOT + "SELECT pg_temp.snapshot(); ROLLBACK;", isolated))
+        finally:
+            run(["docker", "stop", cid])
+
+
+def uploads():
+    # Use the API image's normal UID. Only opaque file IDs and digests leave it.
+    result = run([*COMPOSE, "run", "--rm", "--no-deps", "-T", "api", "python", "-c", """
+import hashlib, json, os
+from pathlib import Path
+files = {}
+for p in Path(os.environ['UPLOAD_DIR']).iterdir():
+    if p.is_symlink() or not p.is_file():
+        raise SystemExit("Unexpected private storage layout")
+    with p.open('rb') as f:
+        files[p.name] = hashlib.file_digest(f, 'sha256').hexdigest()
+print(json.dumps(files))
+"""])
+    return json.loads(result)
+
+
+def verify_files(directory, files):
+    for key, expected in files.items():
+        path = directory / "uploads" / key
+        if path.is_symlink() or not path.is_file():
+            sys.exit("Missing preserved private file")
+        with path.open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != expected:
+                sys.exit("Stale private file copy")
+
+
+def migrate(args):
+    config = json.loads(run([*COMPOSE, "config", "--format", "json"]))["services"]
+    for service in ("api", "worker"):
+        env = config[service]["environment"]
+        if (env["PGHOST"], env["PGPORT"], env["PGDATABASE"]) != ("db", "5432", "poweragent"):
+            sys.exit("Only the configured local Compose database is supported")
+    versions = list(migrations())
+    applied = history()
+    if applied and args.disposable:
+        sys.exit("Only a new, empty test installation can be marked disposable")
+    target = args.to if args.to is not None else len(versions)
+    if not 1 <= target <= len(versions) or target < len(applied):
+        sys.exit("Invalid migration target or downgrade")
+    if applied != [(name, checksum) for name, checksum, _ in versions[:len(applied)]]:
+        sys.exit("Migration history differs from this build")
+    if target == len(applied):
+        print(f"Already at schema {target}")
+        return
+    if run([*COMPOSE, "ps", "-q", "api", "worker", "proxy"]):
+        sys.exit("Stop proxy, API and worker before upgrading")
+
+    state = json.loads(sql("BEGIN; " + SNAPSHOT + "SELECT pg_temp.snapshot(); ROLLBACK;"))
+    if not applied and state:
+        sys.exit("Unversioned tables found. Refusing to initialize")
+    files = uploads()
+    if "uploads" in state:
+        pending = sql("SELECT private_file FROM uploads WHERE private_file IS NOT NULL")
+        if not set(pending.splitlines()).issubset(files):
+            sys.exit("Missing private files for pending reviews")
+    populated = files or any(v for k, v in state.items() if k != "schema_migrations")
+    if args.disposable and populated:
+        sys.exit("Disposable initialization requires empty storage")
+    disposable = args.disposable or (bool(applied) and
+        sql("SELECT disposable FROM schema_migrations ORDER BY name LIMIT 1") == "t")
+    verified = populated and not disposable
+    if verified:
+        if not args.verified_copy:
+            sys.exit("Populated database or private storage requires --verified-copy DIR")
+        verify_files(args.verified_copy, files)
+        if verify_dump(args.verified_copy, config["db"]["image"]) != state:
+            sys.exit("Restored copy differs from the source. Migration refused")
+        if uploads() != files:
+            sys.exit("Private storage changed during verification")
+        print(f"Verified isolated restore and private files against source schema {len(applied)}")
+
+    # Recheck under a transaction lock. No DDL or ledger entry survives failure.
+    expected = json.dumps(state).replace("'", "''")
+    batch = ["BEGIN; SELECT pg_advisory_xact_lock(72914502);", SNAPSHOT, f"""
+        DO $$ BEGIN
+            IF pg_temp.snapshot() <> '{expected}'::jsonb THEN
+                RAISE EXCEPTION 'source changed during verification';
+            END IF;
+        END $$;
+    """]
+    if not applied:
+        batch.append(f"ALTER DATABASE poweragent SET timezone TO '{host_timezone()}';")
+        batch.append("""
+            CREATE TABLE schema_migrations (
+                name text PRIMARY KEY, checksum text NOT NULL,
+                applied_at timestamptz NOT NULL DEFAULT now(),
+                disposable boolean NOT NULL,
+                verified_source_version integer
+            );
+            GRANT SELECT ON schema_migrations TO poweragent;
+        """)
+    source = str(len(applied)) if verified else "NULL"
+    for name, checksum, statement in versions[len(applied):target]:
+        batch.extend([statement, f"INSERT INTO schema_migrations(name, checksum, disposable, verified_source_version) "
+                                 f"VALUES ('{name}', '{checksum}', {disposable}, {source});"])
+    sql("\n".join([*batch, "COMMIT;"]))
+    print(f"Applied schema {len(applied)} -> {target}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--disposable", action="store_true",
+                        help="permanently identify a fresh test-only installation")
+    parser.add_argument("--to", type=int, help="stop at this version for upgrade tests")
+    parser.add_argument("--verified-copy", type=Path,
+                        help="trusted manual copy with database.dump and uploads/")
+    try:
+        migrate(parser.parse_args())
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        sys.exit("Migration failed. Check local services, migration files and manual copy.")
