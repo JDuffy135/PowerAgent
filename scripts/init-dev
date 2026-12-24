@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Explicit first install only. Normal startup must never replace missing volumes.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+private=${PRIVATE_DIR:-.private}
+project=$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')
+docker info >/dev/null
+volumes=("${project}_database" "${project}_uploads" "${project}_certificates")
+for volume in "${volumes[@]}"; do
+  if docker volume inspect "$volume" >/dev/null 2>&1; then
+    echo "Refusing to initialize over existing volume $volume" >&2
+    exit 1
+  fi
+done
+umask 077
+mkdir "$private"
+for secret in admin_password app_password; do
+  openssl rand -hex 32 > "$private/$secret"
+  # Compose bind mounts preserve host permissions across container UIDs.
+  # The enclosing directory remains accessible only to its owner.
+  chmod 444 "$private/$secret"
+done
+for volume in "${volumes[@]}"; do
+  docker volume create "$volume"
+done

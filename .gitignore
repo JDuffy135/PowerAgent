@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.private/
+node_modules/
+dist/
+__pycache__/
+.venv/
+*.log
+LiftingNotes*.txt

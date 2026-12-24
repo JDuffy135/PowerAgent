@@ -1,0 +1,70 @@
+name: poweragent
+
+x-backend: &backend
+  build: ./backend
+  environment:
+    PGHOST: ${PGHOST:-db}
+    PGPORT: ${PGPORT:-5432}
+    PGUSER: poweragent
+    PGDATABASE: poweragent
+    PGSSLMODE: ${PGSSLMODE:-disable}
+    DB_PASSWORD_FILE: /run/secrets/app_password
+    UPLOAD_DIR: /private/uploads
+  secrets: [app_password]
+  volumes:
+    - uploads:/private/uploads
+  networks: [private]
+
+x-health: &health
+  interval: 5s
+  timeout: 5s
+  retries: 8
+  start_period: 5s
+
+services:
+  proxy:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${HTTPS_PORT:-8443}:443"
+    volumes:
+      - certificates:/data
+    networks: [default, private]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "--cacert", "/data/caddy/pki/authorities/local/root.crt", "https://localhost/api/health"]
+    depends_on:
+      api:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: uvicorn api:app --host 0.0.0.0 --port 8000 --no-access-log
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=4)"]
+
+  worker:
+    <<: *backend
+    init: true
+    command: python worker.py
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health', timeout=4)"]
+
+networks:
+  private:
+    internal: true
+
+volumes:
+  uploads:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME}_uploads
+  certificates:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME}_certificates
+
+secrets:
+  app_password:
+    file: ${PRIVATE_DIR:-./.private}/app_password

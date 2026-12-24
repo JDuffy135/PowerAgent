@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+export PRIVATE_DIR="$tmp/private"
+export COMPOSE_PROJECT_NAME="pa-smoke-$(openssl rand -hex 8)"
+export HTTPS_PORT=0 PGHOST=db PGPORT=5432 PGSSLMODE=disable
+export COMPOSE_FILE=compose.yaml:compose.override.yaml
+
+cleanup() {
+  docker compose down --rmi local
+  for suffix in database uploads certificates; do
+    docker volume rm "${COMPOSE_PROJECT_NAME}_$suffix"
+  done
+  rm -rf "$tmp"
+}
+scripts/init-dev
+trap cleanup EXIT
+docker compose up -d --build --wait --wait-timeout 120
+
+check_stack() {
+  local address port
+  address=$(docker compose port proxy 443)
+  [[ "$address" == 127.0.0.1:* ]]
+  port=${address##*:}
+  docker compose ps --format json | python3 -c '
+import json, sys
+ports = [(s["Service"], p["TargetPort"]) for s in map(json.loads, sys.stdin)
+         for p in s.get("Publishers") or [] if p["PublishedPort"]]
+if ports != [("proxy", 443)]:
+    sys.exit(f"Unexpected published ports {ports}")
+'
+  local curl_args=(-fsS --noproxy '*' --ipv4 --cacert "$tmp/ca.crt" --max-time 10)
+  curl "${curl_args[@]}" --retry 5 --retry-connrefused "https://localhost:$port/" > "$tmp/index"
+  grep -Fq '<title>PowerAgent</title>' "$tmp/index"
+  curl "${curl_args[@]}" "https://localhost:$port/app.js" > "$tmp/bundle"
+  grep -Fq '/api/health' "$tmp/bundle"
+  curl "${curl_args[@]}" "https://localhost:$port/api/health" | grep -Fx '{"status":"ok"}'
+  docker compose exec -T api python -c '
+import urllib.request
+urllib.request.urlopen("http://worker:8001/health", timeout=5)
+'
+  docker compose exec -T db psql -U postgres -d poweragent -Atc \
+    "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'" | grep -E '^[0-9]+\.'
+}
+
+docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > "$tmp/ca.crt"
+check_stack
+docker compose exec -T proxy caddy version
+docker compose exec -T api python --version
+docker compose exec -T db postgres --version
+docker compose exec -T api sh -c 'echo synthetic > "$UPLOAD_DIR/probe"'
+cluster_id() {
+  docker compose exec -T db psql -U postgres -Atc 'SELECT system_identifier FROM pg_control_system()'
+}
+before=$(cluster_id)
+[[ -n "$before" ]]
+docker compose down
+docker compose up -d --wait --wait-timeout 120
+check_stack
+[[ "$before" == "$(cluster_id)" ]]
+docker compose exec -T worker sh -c 'grep -Fx synthetic "$UPLOAD_DIR/probe"'
+echo "Smoke passed. HTTPS, API, worker, PostgreSQL, pgvector availability and storage verified."

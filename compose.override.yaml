@@ -1,0 +1,35 @@
+# Compose loads this file by default for a local development database.
+services:
+  db:
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    networks: [private]
+    environment:
+      POSTGRES_DB: poweragent
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
+    secrets: [admin_password, app_password]
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./backend/init-role.sh:/docker-entrypoint-initdb.d/10-role.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "poweragent"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  api:
+    depends_on:
+      db:
+        condition: service_healthy
+  worker:
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  database:
+    external: true
+    name: ${COMPOSE_PROJECT_NAME}_database
+
+secrets:
+  admin_password:
+    file: ${PRIVATE_DIR:-./.private}/admin_password
