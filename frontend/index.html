@@ -57,9 +57,48 @@
       .page > div > .choices, .filters { margin-bottom: 1.5rem; }
       .filters label { flex: 1 1 12rem; margin: 0; }
       .choices button, .chat-actions button, .page-title button { border: 1px solid #63787f; }
-      .shell select, .shell textarea { background: #10181c; color: inherit; border: 1px solid #63787f;
+      .shell select, .shell textarea, .setup-page select, .setup-page textarea { background: #10181c; color: inherit; border: 1px solid #63787f;
         border-radius: .55rem; font: inherit; display: block; padding: .75rem; margin-top: .4rem;
         box-sizing: border-box; width: 100%; resize: vertical; }
+      .setup-page { max-width: 42rem; color-scheme: dark; }
+      .profile-page { max-width: 54rem; }
+      .profile-form .surface, .profile-page > .surface { margin-bottom: 1rem; }
+      .profile-form summary { cursor: pointer; font-weight: 650; }
+      .profile-form summary + * { margin-top: 1rem; }
+      .profile-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+      .profile-row label { flex: 1 1 9rem; min-width: 0; }
+      .profile-row button { margin-bottom: 1rem; }
+      .profile-group { padding: 1rem; margin: 1rem 0 0; border: 1px solid #63787f; border-radius: .55rem; }
+      .profile-group legend { padding-inline: .4rem; }
+      .profile-check { display: flex; align-items: center; gap: .5rem; }
+      .profile-check input { width: auto; margin: 0; }
+      .profile-result { color: #b5ef98; text-transform: capitalize; }
+      .profile-form + form button { background: transparent; border: 1px solid #63787f; color: inherit; }
+      .exercise-library { max-width: 58rem; }
+      .exercise-library .surface { margin-bottom: 1rem; }
+      .exercise-library summary { cursor: pointer; font-weight: 650; }
+      .exercise-results { max-height: 19rem; overflow-y: auto; list-style: none; padding: 0; margin-bottom: 0; }
+      .exercise-results button { width: 100%; text-align: left; background: #10181c; color: inherit; margin-bottom: .35rem; }
+      .exercise-results button[aria-pressed=true] { box-shadow: inset 3px 0 #b5ef98; background: #253e31; }
+      .exercise-results small { display: block; }
+      .muscle-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+      .training-periods .surface, .training-periods > nav { margin-bottom: 1rem; }
+      .period-records { list-style: none; padding: 0; }
+      .period-records li { border-top: 1px solid #35484f; padding: .7rem 0; }
+      .period-records li span { display: block; margin-top: .45rem; overflow-wrap: anywhere; }
+      .period-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+      .period-compare dt { font-weight: 650; }
+      .period-compare dd { margin: 0 0 .55rem; }
+      .training-periods table { width: 100%; font-size: .9rem; table-layout: fixed; overflow-wrap: anywhere; text-align: left; }
+      .manual-workout > fieldset > fieldset > .surface, .manual-workout > fieldset > .surface { margin-bottom: 1rem; }
+      .workout-activity > .choices, .workout-result > .choices { margin-top: .75rem; }
+      .workout-result { background: #111c20; }
+      .workout-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .source-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+      .source-table th, .source-table td { padding: .5rem; text-align: left; overflow-wrap: anywhere; border-bottom: 1px solid #35484f; }
+      .source-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+      .source-values dt { font-weight: 650; }
+      .source-values dd { margin: .2rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
       #chat { align-self: start; }
       .full #chat { width: min(100%, 44rem); margin: auto; box-sizing: border-box; }
       .chat-actions { margin: 1rem 0; }

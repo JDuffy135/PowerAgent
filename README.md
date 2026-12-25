@@ -1,6 +1,6 @@
 # PowerAgent development
 
-Phase 04 adds the signed-in application shell to the local HTTPS development stack. Use synthetic data only. New accounts stay at incomplete profile setup until Phase 05.
+Phase 10 adds correction history and permanent deletion for individual saved records in the local HTTPS development stack. Use synthetic data only.
 
 ## Quick check
 
@@ -13,7 +13,7 @@ scripts/smoke
 scripts/test-db
 ```
 
-The smoke test creates a random Compose project, loopback port, credentials and volumes. It checks the frontend bundle, API, two-account authentication and isolation, internal worker and PostgreSQL, removes and recreates the containers, then checks the same database cluster, uploaded probe and certificate authority. It removes its own containers, project images and volumes on exit.
+The smoke test creates a random Compose project, loopback port, credentials and volumes. It checks the frontend bundle, API, two-account authentication, profile setup and retry, account isolation, the internal worker and PostgreSQL. It recreates the containers and checks the same database cluster, uploaded probe and certificate authority. It removes its own containers, project images and volumes on exit.
 
 The database suite uses a second independent project. It tests upgrades, a real isolated restore, failure and rollback paths, ownership, revisions and quantity precision. Expected refusals include a deliberately conflicting table and a changed migration checksum.
 
@@ -47,7 +47,7 @@ Caddy serves local assets and proxies only the API. Only loopback HTTPS is publi
 
 ## Local accounts
 
-After migrating and starting the stack, run `scripts/account invite` on Ubuntu for each lifter, including the first. Share the printed code privately. It expires after seven days. Select **Create account** in the browser, enter the invitation and choose credentials. Usernames are case-insensitive, stored lowercase and accept 1–64 ASCII letters, digits, dots, hyphens or underscores. Passwords must contain 15–256 characters. Successful registration opens incomplete profile setup. The five-input form belongs to Phase 05.
+After migrating and starting the stack, run `scripts/account invite` on Ubuntu for each lifter, including the first. Share the printed code privately. It expires after seven days. Select **Create account** in the browser, enter the invitation and choose credentials. Usernames are case-insensitive, stored lowercase and accept 1–64 ASCII letters, digits, dots, hyphens or underscores. Passwords must contain 15–256 characters. After registering, enter your date of birth, gender, height, initial bodyweight and preferred display units. The first weigh-in defaults to your signup date. You can enter an earlier measurement date and return to any optional section later from Profile.
 
 Use `scripts/account reset USERNAME` after confirming the lifter’s identity. A fresh code supersedes the previous reset code and expires after 15 minutes. Select **Reset password** and enter the code, username and replacement password. A successful reset ends all sessions for that account and preserves its history. Keep codes out of logs and shell arguments. These host commands use the local Compose database. No browser can issue codes.
 
@@ -61,7 +61,41 @@ The [shell](frontend/shell.tsx) opens Upload on the transition from incomplete t
 
 **Open chat panel** keeps the current page. **Chat** opens the full-screen view. **Return to panel** brings back the previous page. Escape dismisses the account menu, moves full-screen Chat to the panel or closes the panel. Separate unsent drafts stay in this tab during navigation. Reloading, signing out or session expiry clears them.
 
-Use `npm test` in [frontend](frontend/) to exercise the shell with controlled accounts before setup is available. [scripts/smoke](scripts/smoke) checks the server’s account-specific record types on disposable storage. There is no browser setup bypass.
+Use `npm test` in [frontend](frontend/) to exercise navigation with controlled accounts and [scripts/smoke](scripts/smoke) to verify real setup, transaction rollback, concurrent retries and account-specific records on disposable storage.
+
+### Exercise library
+
+Open **Exercise library** from the avatar menu or the Workouts tab. Search by name or alias and use the identifying machine, grip and execution details to distinguish entries. Use **View settings on** to inspect the classification on a particular workout date.
+
+Use **Manage competition preferences** to preview a dated switch or correct a preference across all history. Review the outgoing and incoming roles, generic aliases that need review and every affected link before confirming. You can assign additional competition lifts through the exercise type editor.
+
+### Training periods
+
+Open **Manage blocks** under Workouts or **Manage phases** from Trends. Leave an end date blank to keep a period open. Block edits preview overlaps and show any workouts that would need a new assignment. The **Workout assignments** view can find merged and continued sessions by program week and day.
+
+Use **Compare training periods** in Trends to inspect two periods side by side. A block comparison can show assigned workouts or all workout records within its dates. Phase comparisons use calendar dates. Coverage lists relevant workout and body record dates through today.
+
+### Manual workouts
+
+Under **Upload → Workouts → Enter manually**, select **New workout**. Check the proposed date, select a block if needed, and record exercises, cardio, supersets, or circuits. Each grouped result has its own round number. Open **Exercise library** or **Manage blocks** from the draft and use **Return to workout** to continue entering results.
+
+Review a shared date before saving another session on it. Open a saved session from **Workout assignments** to review a date correction and then return to the draft. **View saved workout** opens the recorded results after saving.
+
+### Body tracking and nutrition
+
+Under **Upload → Enter manually**, choose **Bodyweight**, **Limb Measurements**, or **Nutrition**. Each form starts on the Ubuntu host’s calendar date. For a date with ambiguous weigh-in times, choose the latest reading during review. Profile reads the saved history and displays the latest weight in your preferred units.
+
+Select a measurement site or give a custom site a name for reuse. Use a shared reading if one value applies to both sides, or enter independent left and right measurements with their own units and conditions.
+
+Review the calculated calorie total when you give all three macros and leave calories blank. Explicit calories, including zero, take precedence. If the date already has a different summary, compare both entries and choose whether to keep or replace the saved summary.
+
+### Saved records and corrections
+
+In **Trends**, choose a record type, set the date range, and select **Browse saved records**. Open a record to inspect its original values, edit it, see its correction history, or preview permanent deletion. **View weigh-in** in Profile opens the current weight's source. After saving or deleting, the list keeps its filters.
+
+A workout correction opens the same exercise and set controls used for entry. Review the updated workout before saving. If a date would now be shared with another session, confirm the date and review the resulting block membership.
+
+In **Correction history**, select **Restore this value** to review one earlier value and its unit. Confirm the restoration to save a new revision. When another client has changed the record, compare your draft with both the version you opened and the latest saved values before resubmitting.
 
 ### Adding protected services
 

@@ -22,6 +22,7 @@ test("signup disclosure, account changes, stale responses and expiry", async t =
     postMessage() {}
   };
   window.fetch = async (url, options) => {
+    if (url === "/api/profile") return Response.json({}, { status: 503 });
     if (url.endsWith("/models")) return Response.json({ operator: "local", analyst: "hosted" });
     if (url.endsWith("/session")) {
       const response = user ? Response.json({ username: user, setupComplete: false, recordTypes: [] })
@@ -52,7 +53,7 @@ test("signup disclosure, account changes, stale responses and expiry", async t =
   fill("alpha");
   click("Create account");
   await wait("Signed in as alpha");
-  assert.match(text(), /Setup is incomplete/);
+  assert.match(text(), /Profile setup/);
 
   let resolve;
   delayed = new Promise(r => { resolve = r; });

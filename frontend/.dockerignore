@@ -5,3 +5,11 @@
 !index.html
 !Caddyfile
 !shell.tsx
+!profile.tsx
+!account-api.ts
+!exercise-library.tsx
+!training-periods.tsx
+!manual-workout.tsx
+!body-entry.tsx
+!source-editor.tsx
+!source-values.tsx

@@ -77,7 +77,84 @@ scripts/migrate --to 2 "${verify[@]}"
 if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
 grep -F 'requires --verified-copy' "$tmp/output"
 dump
+scripts/migrate --to 3 "${verify[@]}"
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+sql "INSERT INTO profiles(user_id, height, height_unit, display_units, import_weight_unit)
+         SELECT user_id, 180, 'cm', 'imperial', 'kg' FROM accounts;
+     INSERT INTO weigh_ins(user_id,logged_on,weight,unit)
+         SELECT user_id, current_date, 92.50, 'kg' FROM accounts"
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F 'requires --verified-copy' "$tmp/output"
+[[ $(sql "SELECT count(*) FROM schema_migrations") == 3 ]]
+dump
+scripts/migrate --to 4 "${verify[@]}"
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+lift=00000000-0000-4000-8000-000000000456
+sql "INSERT INTO exercises(id,user_id,name,starter_key)
+         SELECT '$lift',user_id,'Renamed bench','bench' FROM accounts;
+     UPDATE profiles SET competition_bench='$lift';
+     UPDATE accounts SET setup_complete=true"
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F 'requires --verified-copy' "$tmp/output"
+[[ $(sql "SELECT count(*) FROM schema_migrations") == 4 ]]
+dump
+scripts/migrate --to 5 "${verify[@]}"
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+sql "INSERT INTO blocks(user_id,name,starts_on) SELECT user_id,'Synthetic block',current_date FROM accounts;
+     UPDATE workouts SET block_id=(SELECT id FROM blocks), week=3;
+     INSERT INTO program_days SELECT user_id,id,week,4 FROM workouts;
+     INSERT INTO program_days SELECT user_id,id,week,5 FROM workouts"
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F 'requires --verified-copy' "$tmp/output"
+[[ $(sql "SELECT count(*) FROM schema_migrations") == 5 ]]
+dump
+scripts/migrate --to 6 "${verify[@]}"
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+sql "INSERT INTO activities(user_id,workout_id,exercise_id,position)
+         SELECT w.user_id,w.id,'$lift',1 FROM workouts w;
+     INSERT INTO activity_sets(user_id,workout_id,activity_id,position,reported_reps,full_reps,resistance,load,load_unit,load_meaning)
+         SELECT user_id,workout_id,id,1,5.5,5,'weight',95,'lb','total' FROM activities"
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F 'requires --verified-copy' "$tmp/output"
+[[ $(sql "SELECT count(*) FROM schema_migrations") == 6 ]]
+dump
+scripts/migrate --to 7 "${verify[@]}"
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+sql "INSERT INTO nutrition(user_id,logged_on,protein_g,carbohydrate_g,fat_g)
+         SELECT user_id,current_date,150,250,0 FROM accounts;
+     INSERT INTO circumferences(user_id,logged_on,site,side,measurement,unit)
+         SELECT user_id,current_date,'Upper arms','both',14.125,'in' FROM accounts"
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F 'requires --verified-copy' "$tmp/output"
+[[ $(sql "SELECT count(*) FROM schema_migrations") == 7 ]]
+dump
+scripts/migrate --to 8 "${verify[@]}"
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F 'requires --verified-copy' "$tmp/output"
+[[ $(sql "SELECT count(*) FROM schema_migrations") == 8 ]]
+dump
 scripts/migrate "${verify[@]}"
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '009%'") == 8 ]]
+[[ $(sql "SELECT count(*) FROM source_revisions") == 0 ]]
+[[ $(sql "SELECT count(*) FROM source_fingerprint_key") == 1 ]]
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '008%'") == 7 ]]
+[[ $(sql "SELECT estimated_kcal || ':' || (notes IS NULL) FROM nutrition") == 1600:true ]]
+[[ $(sql "SELECT measurement || ':' || unit || ':' || side FROM circumferences") == 14.125:in:both ]]
+[[ $(sql "SELECT count(*) FROM weigh_in_order") == 0 ]]
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '007%'") == 6 ]]
+[[ $(sql "SELECT reported_reps || ':' || (outcome IS NULL) FROM activity_sets") == 5.5:true ]]
+[[ $(sql "SELECT kind || ':' || skipped FROM activities") == exercise:false ]]
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '006%'") == 5 ]]
+[[ $(sql "SELECT week || ':' || explicitly_unassigned FROM workouts WHERE block_id IS NOT NULL") == 3:false ]]
+[[ $(sql "SELECT string_agg(day::text, ',' ORDER BY day) FROM program_days") == 4,5 ]]
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '005%'") == 4 ]]
+[[ $(sql "SELECT count(*) FROM exercises") == 36 ]]
+[[ $(sql "SELECT e.name || ':' || (s.value #>> '{}') FROM exercises e JOIN exercise_settings s
+          ON (e.user_id,e.id)=(s.user_id,s.exercise_id) WHERE e.id='$lift' AND s.setting='type'") == 'Renamed bench:competition' ]]
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '004%'") == 3 ]]
+[[ $(sql "SELECT height || ':' || import_weight_unit || ':' || (birth_date IS NULL) FROM profiles") == 180:kg:true ]]
+[[ $(sql "SELECT weight || ':' || unit FROM weigh_ins") == 92.50:kg ]]
 [[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '003%'") == 2 ]]
 scripts/migrate
 [[ $(sql "SELECT description FROM workouts") == revised ]]

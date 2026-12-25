@@ -15,6 +15,7 @@ x-backend: &backend
   secrets: [app_password]
   volumes:
     - uploads:/private/uploads
+    - /etc/localtime:/etc/localtime:ro
   networks: [private]
 
 x-health: &health

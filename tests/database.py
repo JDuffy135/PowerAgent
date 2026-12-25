@@ -1,6 +1,7 @@
 """Run against the disposable DB through scripts/test-db, as the app role."""
 
 import os
+from datetime import date as calendar_date, datetime, time
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
@@ -8,6 +9,28 @@ from uuid import uuid4
 import psycopg
 from readiness import ready
 from auth import scope as set_owner
+from profiles import age_on
+from units import display_quantity
+from workout_entry import proposed_date, time_of_day
+
+assert proposed_date(datetime(2026, 1, 1, 3, 59)) == calendar_date(2025, 12, 31)
+assert proposed_date(datetime(2026, 1, 1, 4, 0)) == calendar_date(2026, 1, 1)
+for hour, minute, expected in [(3, 59, "Night"), (4, 0, "Morning"), (11, 59, "Morning"),
+                               (12, 0, "Afternoon"), (17, 59, "Afternoon"), (18, 0, "Night")]:
+    assert time_of_day(time(hour, minute), None) == expected
+assert time_of_day(None, time(17, 47)) == "Afternoon" and time_of_day(None, None) is None
+
+
+birth = calendar_date(1997, 7, 2)
+assert age_on(birth, calendar_date(2026, 7, 1)) == 28
+assert age_on(birth, calendar_date(2026, 7, 2)) == 29
+assert age_on(birth, calendar_date(2026, 7, 3)) == 29
+assert display_quantity(Decimal("0.000012"), "lb", "imperial") == {"value": "0.00001", "unit": "lb"}
+assert display_quantity(Decimal("14.125"), "in", "metric") == {"value": "35.878", "unit": "cm"}
+assert display_quantity(Decimal("1"), "mi", "metric") == {"value": "1.61", "unit": "km"}
+assert display_quantity(Decimal("150.0"), "g", "metric") == {"value": "150", "unit": "g"}
+assert display_quantity(Decimal("2140"), "kcal", "imperial") == {"value": "2140", "unit": "kcal"}
+
 
 assert ready()
 db = psycopg.connect(password=Path(os.environ["DB_PASSWORD_FILE"]).read_text().strip())
@@ -64,6 +87,14 @@ reject("INSERT INTO workouts(user_id,logged_on,block_id) VALUES (%s,'2024-12-31'
 w, continued = [insert("workouts", user_id=a, logged_on=date, block_id=block, week=3)
                 for _ in range(2)]
 unlabelled = insert("workouts", user_id=a, logged_on=date, block_id=block)
+reject("UPDATE workouts SET explicitly_unassigned=true WHERE id=%s", unlabelled)
+submission = "INSERT INTO period_submissions VALUES (%s,%s,'workout','{}',%s)"
+db.execute(submission, (a, uuid4(), unlabelled))
+scope(b)
+assert one("SELECT count(*) FROM period_submissions") == 0
+reject(submission, b, uuid4(), unlabelled)
+scope(a)
+
 day = "INSERT INTO program_days VALUES (%s,%s,3,%s)"
 for workout, number in [(w, 4), (w, 5), (continued, 5)]:
     db.execute(day, (a, workout, number))
@@ -82,6 +113,15 @@ exercise = insert("exercises", user_id=a, name="Lift")
 scope(b)
 foreign = insert("exercises", user_id=b, name="Lift")
 scope(a)
+db.execute("INSERT INTO exercise_aliases VALUES (%s,%s,'Synthetic alias','synthetic alias')", (a, exercise))
+reject("INSERT INTO exercise_aliases VALUES (%s,%s,'Foreign alias','foreign alias')", a, foreign)
+reject("INSERT INTO exercise_links VALUES (%s,%s,%s,'-infinity',true)", a, exercise, foreign)
+reject("INSERT INTO competition_preferences VALUES (%s,'bench','-infinity',%s)", a, foreign)
+reject("INSERT INTO exercise_settings VALUES (%s,%s,'type','-infinity','42')", a, exercise)
+scope(b)
+assert one("SELECT count(*) FROM exercise_aliases") == 0
+scope(a)
+
 group = insert("activity_groups", user_id=a, workout_id=w, kind="superset")
 activity = "INSERT INTO activities(user_id,workout_id,exercise_id,group_id,position) VALUES (%s,%s,%s,%s,1)"
 reject(activity, a, w, foreign, group)

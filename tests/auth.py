@@ -10,6 +10,13 @@ import ssl
 import subprocess
 import sys
 
+from profile_checks import verify_setup
+from exercise_checks import verify_exercises
+from period_checks import verify_periods
+from workout_checks import verify_workouts
+from body_checks import verify_body_entry
+from source_checks import verify_sources
+
 assert os.environ["COMPOSE_PROJECT_NAME"].startswith("pa-smoke-")
 stage, port, directory = sys.argv[1:]
 origin = f"https://localhost:{port}"
@@ -26,12 +33,15 @@ def sql(statement):
                 "-d", "poweragent", "-v", "ON_ERROR_STOP=1", "-c", statement)
 
 
-def request(action, body=None, cookie="", status=200, source=None, header=True):
+def request(action, body=None, cookie="", status=200, source=None, header=True, account=None):
     headers = {"Cookie": cookie, "Origin": source or origin, "Content-Type": "application/json"}
+    if account is not None:
+        headers["X-PowerAgent-Account"] = account
     if header:
         headers["X-PowerAgent"] = "1"
     conn = http.client.HTTPSConnection("localhost", int(port), context=context, timeout=10)
-    conn.request("GET" if body is None else "POST", "/api/auth/" + action,
+    path = "/api/" + action if action.startswith(("profile", "exercises", "periods", "workouts", "body-entry", "sources")) else "/api/auth/" + action
+    conn.request("GET" if body is None else "POST", path,
                  None if body is None else json.dumps(body), headers)
     response = conn.getresponse()
     raw = response.read()
@@ -80,10 +90,28 @@ def session(cookie, name, records=None):
 
 
 if stage == "restart":
-    a, b, revoked = json.loads(state.read_text())
+    a, b, revoked, period_state, workout_state, body_state, source_state = json.loads(state.read_text())
     session(a, "alpha", ["workouts", "nutrition", "bodyweight", "measurements"])
-    session(b, "beta", [])
+    session(b, "beta", ["bodyweight"])
     check_isolation(a, b)
+    profile = request("profile", cookie=a, account="alpha")
+    assert profile["background"]["notes"] == "Synthetic alpha"
+    assert profile["current_weight"]["original"] == {"value": "92.50", "unit": "kg"}
+    assert request("profile", cookie=b, account="beta")["background"]["notes"] is None
+    library = request("exercises?q=high%20row", cookie=a, account="alpha")
+    assert library["exercises"][0]["grip"] == "High"
+    assert request("exercises?q=high%20row", cookie=b, account="beta")["exercises"] == []
+    period_cookie, phase, merged = period_state
+    comparison = request(f"periods/phases/{phase}/coverage", cookie=period_cookie, account="periods-alpha")
+    assert merged in {row["id"] for row in comparison["records"]["workouts"]}
+    manual_cookie, manual_id = workout_state
+    saved = request("workouts/" + manual_id, cookie=manual_cookie, account="manual-alpha")
+    assert saved["activities"][1]["sets"][3]["full_reps"] == 25
+    body_cookie, weight_id = body_state
+    session(body_cookie, "body-alpha", ["bodyweight", "measurements", "nutrition"])
+    assert request("profile", cookie=body_cookie, account="body-alpha")["current_weight"]["id"] == weight_id
+    source_cookie, deleted_source = source_state
+    request("sources/bodyweight/" + deleted_source, cookie=source_cookie, account="source-alpha", status=404)
     request("session", cookie=revoked, status=401)
     assert request("models") == {"operator": "local", "analyst": "hosted"}
     print("Sessions, revocation and mixed model disclosure passed after restart")
@@ -146,17 +174,14 @@ request("logout", {}, b)
 request("session", cookie=b, status=401)
 revoked = b
 b = request("login", beta)
-# Controlled post-setup states only. No browser shortcut around onboarding.
-sql("UPDATE accounts SET setup_complete=true")
-session(a, "alpha", ["workouts"])
-session(b, "beta", [])
-sql(f"""INSERT INTO weigh_ins(user_id,logged_on,weight,unit) VALUES ('{owner}',current_date,90,'kg');
-        INSERT INTO nutrition(user_id,logged_on,supplied_kcal) VALUES ('{owner}',current_date,2000);
+verify_setup(request, sql, a, b)
+session(a, "alpha", ["workouts", "bodyweight"])
+session(b, "beta", ["bodyweight"])
+sql(f"""INSERT INTO nutrition(user_id,logged_on,supplied_kcal) VALUES ('{owner}',current_date,2000);
         INSERT INTO circumferences(user_id,logged_on,measurement,unit,site,side)
         VALUES ('{owner}',current_date,35,'cm','arm','both')""")
 session(a, "alpha", ["workouts", "nutrition", "bodyweight", "measurements"])
-session(b, "beta", [])
-state.write_text(json.dumps([a, b, revoked]))
+session(b, "beta", ["bodyweight"])
 
 # Two simultaneous redemptions must create exactly one more account.
 shared = host("scripts/account", "invite")
@@ -171,3 +196,10 @@ with ThreadPoolExecutor(2) as pool:
     assert sorted(pool.map(redeem, ["gamma", "delta"])) == [200, 400]
 assert sql("SELECT count(*) FROM accounts") == "3"
 print("Invitation, signup, session, CSRF, throttling, reset and logout checks passed")
+
+verify_exercises(request, host, sql, a, b)
+period_state = verify_periods(request, host, sql)
+workout_state = verify_workouts(request, host, sql, a)
+body_state = verify_body_entry(request, host, sql, b)
+source_state = verify_sources(request, host, sql, b)
+state.write_text(json.dumps([a, b, revoked, period_state, workout_state, body_state, source_state]))

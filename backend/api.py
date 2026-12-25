@@ -4,10 +4,22 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from auth import router
+from profiles import router as profile_router
+from exercises import router as exercise_router
+from periods import router as period_router
+from workout_entry import router as workout_router
+from body_entry import router as body_entry_router
+from source_editor import router as source_editor_router
 from readiness import ready
 
 app = FastAPI(openapi_url=None)
 app.include_router(router)
+app.include_router(profile_router)
+app.include_router(exercise_router)
+app.include_router(period_router)
+app.include_router(workout_router)
+app.include_router(body_entry_router)
+app.include_router(source_editor_router)
 
 
 @app.middleware("http")
@@ -25,6 +37,19 @@ async def browser_boundary(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def invalid_input(request, error):
     # FastAPI's default validation response can echo credentials.
+    if request.url.path.startswith("/api/profile/"):
+        fields = sorted({item["loc"][1] for item in error.errors()
+                         if item["loc"][0] == "body" and len(item["loc"]) > 1})
+        return JSONResponse({"detail": "Check the indicated profile fields.", "fields": fields}, 422)
+    if request.url.path.startswith(("/api/workouts", "/api/body-entry", "/api/sources")):
+        item = error.errors()[0]
+        tags = {"exercise", "cardio", "circuit", "superset", "bodyweight", "measurements", "nutrition"}
+        parts = [str(part) for part in item["loc"] if part not in {"body", "draft", *tags}]
+        return JSONResponse({"detail": {
+            "field": ".".join(parts), "message": item["msg"],
+        }}, 422)
+    if request.url.path.startswith("/api/periods"):
+        return JSONResponse({"detail": "Check the dates, assignments, and program labels."}, 422)
     return JSONResponse({"detail": "Check your input and try again."}, 422)
 
 

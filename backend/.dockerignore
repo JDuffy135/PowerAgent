@@ -6,3 +6,11 @@
 !schema.py
 !migrations/
 !auth.py
+!profiles.py
+!units.py
+!exercises.py
+!periods.py
+!workout_entry.py
+!body_entry.py
+!source_editor.py
+!source_history.py

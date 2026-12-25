@@ -142,7 +142,7 @@ function App() {
 
   return <>
     {account && <Activity mode={offline ? "hidden" : "visible"}>
-      <Shell key={account.username} account={account} signOut={submit} />
+      <Shell key={account.username} account={account} signOut={submit} refresh={refresh} />
     </Activity>}
     {(!account || offline) && <main>
     <header><span aria-hidden="true">❚┃━┃❚</span> PowerAgent</header>

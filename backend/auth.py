@@ -4,12 +4,14 @@ import os
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Annotated
 from uuid import UUID, uuid4
 
 import psycopg
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from readiness import connect
@@ -64,6 +66,21 @@ def signed_in(request: Request):
             raise HTTPException(401, "Sign in to continue.")
         scope(db, row[0])
         yield Account(db, row[0])
+
+
+Owner = Annotated[Account, Depends(signed_in, scope="function")]
+ExpectedAccount = Annotated[str, Header(alias="X-PowerAgent-Account")]
+
+
+def account_info(account, expected):
+    with account.db.cursor(row_factory=dict_row) as cursor:
+        row = cursor.execute("""
+            SELECT username, setup_complete, created_at::date AS signup_date, current_date AS today
+            FROM accounts JOIN credentials USING(user_id) WHERE user_id=%s
+        """, (account.user_id,)).fetchone()
+    if row["username"] != expected:
+        raise HTTPException(409, "Account changed. Check your session.")
+    return row
 
 
 @router.get("/session")
