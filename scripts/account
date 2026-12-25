@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Issue a bearer code once on the installation host."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+
+os.chdir(Path(__file__).resolve().parents[1])
+parser = argparse.ArgumentParser()
+commands = parser.add_subparsers(required=True, dest="action")
+commands.add_parser("invite")
+commands.add_parser("reset").add_argument("username")
+args = parser.parse_args()
+code = secrets.token_urlsafe(32)
+digest = hashlib.sha256(code.encode()).hexdigest()
+if args.action == "invite":
+    sql = """
+        INSERT INTO invitations VALUES (decode(:'digest','hex'),now()+interval '7 days')
+        RETURNING 1;
+    """
+else:
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", args.username):
+        parser.error("Invalid username")
+    sql = """
+        INSERT INTO password_resets
+        SELECT user_id, decode(:'digest','hex'), now()+interval '15 minutes'
+        FROM credentials WHERE username=:'username'
+        ON CONFLICT (user_id) DO UPDATE
+        SET digest=excluded.digest, expires_at=excluded.expires_at
+        RETURNING 1;
+    """
+result = subprocess.run(
+    ["docker", "compose", "exec", "-T", "db", "psql", "-XqAt", "-U", "postgres",
+     "-d", "poweragent", "-v", "ON_ERROR_STOP=1", "-v", f"digest={digest}",
+     "-v", "username=" + getattr(args, "username", "").lower()],
+    input=sql, text=True, stdout=subprocess.PIPE, check=True,
+)
+if result.stdout.strip() != "1":
+    parser.error("Unknown account")
+print(code)

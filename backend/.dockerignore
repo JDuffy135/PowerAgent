@@ -5,3 +5,4 @@
 !readiness.py
 !schema.py
 !migrations/
+!auth.py

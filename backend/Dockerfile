@@ -3,7 +3,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
     && install -d -m 700 -o 10001 /private/uploads
-COPY api.py worker.py readiness.py schema.py ./
+COPY auth.py api.py worker.py readiness.py schema.py ./
 COPY migrations ./migrations
 USER 10001
 ENV PYTHONDONTWRITEBYTECODE=1

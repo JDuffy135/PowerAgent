@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import psycopg
 from readiness import ready
+from auth import scope as set_owner
 
 assert ready()
 db = psycopg.connect(password=Path(os.environ["DB_PASSWORD_FILE"]).read_text().strip())
@@ -32,7 +33,19 @@ def insert(table, **fields):
     return one(f"INSERT INTO {table} ({columns}) VALUES ({params}) RETURNING id", *fields.values())
 
 
-a, b = [one("INSERT INTO accounts DEFAULT VALUES RETURNING user_id") for _ in range(2)]
+def scope(owner):
+    set_owner(db, owner)
+
+
+assert one("SELECT count(*) FROM accounts") == 0
+a, b = uuid4(), uuid4()
+for owner in [b, a]:
+    scope(owner)
+    db.execute("INSERT INTO accounts(user_id) VALUES (%s)", (owner,))
+assert one("SELECT count(*) FROM accounts") == 1
+reject("INSERT INTO invitations VALUES ('x',now())", error=psycopg.errors.InsufficientPrivilege)
+reject("INSERT INTO workouts(user_id,logged_on) VALUES (%s,current_date)", b,
+       error=psycopg.errors.InsufficientPrivilege)
 date = "2025-01-01"
 reject("UPDATE schema_migrations SET checksum='bad'", error=psycopg.errors.InsufficientPrivilege)
 reject("UPDATE accounts SET user_id=%s WHERE user_id=%s", uuid4(), a,
@@ -43,7 +56,9 @@ reject("INSERT INTO blocks(user_id,name,starts_on) VALUES (%s,'future',current_d
 reject("UPDATE blocks SET ends_on=starts_on-1 WHERE id=%s", block)
 insert("phases", user_id=a, name="Open", starts_on=date)
 insert("phases", user_id=a, name="Overlap", starts_on=date, ends_on=date)
+scope(b)
 reject("INSERT INTO workouts(user_id,logged_on,block_id) VALUES (%s,%s,%s)", b, date, block)
+scope(a)
 reject("INSERT INTO workouts(user_id,logged_on,week) VALUES (%s,%s,1)", a, date)
 reject("INSERT INTO workouts(user_id,logged_on,block_id) VALUES (%s,'2024-12-31',%s)", a, block)
 w, continued = [insert("workouts", user_id=a, logged_on=date, block_id=block, week=3)
@@ -54,7 +69,9 @@ for workout, number in [(w, 4), (w, 5), (continued, 5)]:
     db.execute(day, (a, workout, number))
 reject(day, a, w, 4)
 reject(day, a, unlabelled, 5)
+scope(b)
 reject(day, b, w, 4)
+scope(a)
 reject("UPDATE workouts SET week=NULL WHERE id=%s", w)
 reject("UPDATE blocks SET starts_on='2025-01-02' WHERE id=%s", block)
 reject("UPDATE workouts SET user_id=%s WHERE id=%s", b, unlabelled)
@@ -62,7 +79,9 @@ reject("UPDATE workouts SET id=%s WHERE id=%s", uuid4(), w)
 assert one("SELECT count(*) FROM workouts WHERE user_id=%s AND logged_on=%s", a, date) == 3
 
 exercise = insert("exercises", user_id=a, name="Lift")
+scope(b)
 foreign = insert("exercises", user_id=b, name="Lift")
+scope(a)
 group = insert("activity_groups", user_id=a, workout_id=w, kind="superset")
 activity = "INSERT INTO activities(user_id,workout_id,exercise_id,group_id,position) VALUES (%s,%s,%s,%s,1)"
 reject(activity, a, w, foreign, group)
@@ -70,10 +89,18 @@ reject(activity, a, continued, exercise, group)
 x, y = [insert("activities", user_id=a, workout_id=w, exercise_id=exercise, group_id=group,
                position=p) for p in (1, 2)]
 upload = insert("uploads", user_id=a, record_type="workout")
+scope(b)
 reject("INSERT INTO source_occurrences(user_id,upload_id,excerpt) VALUES (%s,%s,'x')", b, upload)
+scope(a)
 source = insert("source_occurrences", user_id=a, upload_id=upload, excerpt="synthetic")
+scope(b)
 other = insert("workouts", user_id=b, logged_on=date)
+assert one("SELECT count(*) FROM workouts WHERE id=%s", w) == 0
+assert one("SELECT count(*) FROM source_occurrences WHERE id=%s", source) == 0
+assert db.execute("UPDATE workouts SET notes='wrong' WHERE id=%s", (w,)).rowcount == 0
+assert db.execute("DELETE FROM workouts WHERE id=%s", (w,)).rowcount == 0
 reject("INSERT INTO workout_sources VALUES (%s,%s,%s)", b, other, source)
+scope(a)
 db.execute("INSERT INTO workout_sources VALUES (%s,%s,%s)", (a, w, source))
 
 revision = "SELECT revision FROM workouts WHERE id=%s"
@@ -134,7 +161,9 @@ measure = insert("circumferences", user_id=a, logged_on=date, measurement=Decima
 assert one("SELECT measurement_in FROM circumferences WHERE id=%s", measure) == Decimal("14.125")
 meal = insert("nutrition", user_id=a, logged_on=date, protein_g=150, carbohydrate_g=250, fat_g=60)
 assert one("SELECT estimated_kcal FROM nutrition WHERE id=%s", meal) == 2140
+scope(b)
 insert("nutrition", user_id=b, logged_on=date, supplied_kcal=0)
+scope(a)
 reject("INSERT INTO nutrition(user_id,logged_on,supplied_kcal) VALUES (%s,%s,1)", a, date)
 reject("UPDATE nutrition SET fat_g=NULL WHERE id=%s", meal)
 db.execute("UPDATE nutrition SET supplied_kcal=2000, fat_g=0 WHERE id=%s", (meal,))

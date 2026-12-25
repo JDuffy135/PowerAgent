@@ -72,7 +72,13 @@ dump
 sql "UPDATE workouts SET description='revised'"
 refuse 'differs from the source' "${verify[@]}"
 dump
+scripts/migrate --to 2 "${verify[@]}"
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F 'requires --verified-copy' "$tmp/output"
+dump
 scripts/migrate "${verify[@]}"
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '003%'") == 2 ]]
 scripts/migrate
 [[ $(sql "SELECT description FROM workouts") == revised ]]
 [[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '002%'") == 1 ]]

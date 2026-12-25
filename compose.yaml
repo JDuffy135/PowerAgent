@@ -3,6 +3,8 @@ name: poweragent
 x-backend: &backend
   build: ./backend
   environment:
+    OPERATOR_MODE: ${OPERATOR_MODE:-local}
+    ANALYST_MODE: ${ANALYST_MODE:-local}
     PGHOST: ${PGHOST:-db}
     PGPORT: ${PGPORT:-5432}
     PGUSER: poweragent

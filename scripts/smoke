@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 export PRIVATE_DIR="$tmp/private"
 export COMPOSE_PROJECT_NAME="pa-smoke-$(openssl rand -hex 8)"
+export OPERATOR_MODE=local ANALYST_MODE=local
 export HTTPS_PORT=0 PGHOST=db PGPORT=5432 PGSSLMODE=disable
 export COMPOSE_FILE=compose.yaml:compose.override.yaml
 
@@ -37,7 +38,7 @@ if ports != [("proxy", 443)]:
   curl "${curl_args[@]}" --retry 5 --retry-connrefused "https://localhost:$port/" > "$tmp/index"
   grep -Fq '<title>PowerAgent</title>' "$tmp/index"
   curl "${curl_args[@]}" "https://localhost:$port/app.js" > "$tmp/bundle"
-  grep -Fq '/api/health' "$tmp/bundle"
+  grep -Fq '/api/auth/' "$tmp/bundle"
   curl "${curl_args[@]}" "https://localhost:$port/api/health" | grep -Fx '{"status":"ok"}'
   docker compose exec -T api python -c '
 import urllib.request
@@ -56,11 +57,14 @@ docker compose exec -T api sh -c 'echo synthetic > "$UPLOAD_DIR/probe"'
 cluster_id() {
   docker compose exec -T db psql -U postgres -Atc 'SELECT system_identifier FROM pg_control_system()'
 }
+python3 tests/auth.py initial "$(docker compose port proxy 443 | cut -d: -f2)" "$tmp"
 before=$(cluster_id)
 [[ -n "$before" ]]
 docker compose down
+export ANALYST_MODE=hosted
 docker compose up -d --wait --wait-timeout 120
 check_stack
 [[ "$before" == "$(cluster_id)" ]]
 docker compose exec -T worker sh -c 'grep -Fx synthetic "$UPLOAD_DIR/probe"'
+python3 tests/auth.py restart "$(docker compose port proxy 443 | cut -d: -f2)" "$tmp"
 echo "Smoke passed. HTTPS, API, worker, PostgreSQL, pgvector activation and storage verified."

@@ -20,6 +20,7 @@ EXPECTED = [(name, checksum) for name, checksum, _ in migrations()]
 
 
 REQUIRED_TABLES = {
+    "credentials", "invitations", "password_resets", "sessions", "login_attempts",
     "accounts", "exercises", "blocks", "phases", "workouts", "program_days",
     "activities", "activity_groups", "activity_sets", "uploads", "source_occurrences",
     "workout_sources", "profiles", "weigh_ins", "circumferences", "nutrition",
