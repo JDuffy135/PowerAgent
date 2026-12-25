@@ -84,6 +84,7 @@ Check recognized entries for internal omissions too. Reconcile load counts, resu
 - **Continuations.** A line outside the usual field layout may complete the preceding note. Lines 1787–1790 list three face-pull sets at 38.5, then suggest that the third used 33. Present the possible correction on the third set. Do not create a fourth set. Offer an unstructured comment such as line 2670 for attachment to the session.
 - **Alignment.** Preserve result positions. In `12, qp` keep the first result and request the second. A lone `11` after paired rounds needs a partner decision. Keep `N/A` intact when splitting slashes. A trailing comma alone creates no extra result. Compare counts only after resolving malformed loads and removing parenthetical weight conversions from the count. A conversion after a stray comma, as at line 5383, still describes the preceding load.
 - **Scope.** When `N/A` covers an explicitly skipped exercise, retain the skip and its reason once. For an uncertain scope show the discrepancy once per affected occurrence. Keep a clear top set when only the backdowns are disputed. For example, Jan 1’s 315 lb squat single survives review of the shorter backdown list.
+- **Repeated wording.** “Instead of” in a form cue, a load change or a comparison is not a substitution. Require a note saying another machine did the work.
 - **Narrative context.** Check what actually happened before raising a question. A note saying the wrong plate was used can agree with the recorded load. Lines 976–978 already list the actual 145 lb first set. A setup cue about gripping too high says nothing about squat depth. Preserve results and avoid redundant prompts when the evidence agrees.
 
 ### Review shared workout dates first
@@ -101,7 +102,8 @@ The owner identified a date error in each pair of rides labeled April 19 and Jul
 
 | Example | Expected handling |
 | --- | --- |
-| Late 2025 entries in a file titled “Lifting 2026” | Preserve explicitly supplied years. Use local context for missing years and ask if a date remains ambiguous. |
+| Late 2025 entries in a file titled “Lifting 2026” | Preserve explicitly supplied years. Give an undated year to a session from the nearest dated session in the file, and label it as taken from nearby dates. Ask when the neighbors disagree, the gap exceeds 120 days, the result falls in the future, or the title names a year the file does not contain. A title alone sets the year only if the sessions do not cross New Year. |
+| `BENCH PRESS (185) / TRICEP EXTENSIONS (60)` with `5/18` | Read each load with the exercise written beside it. Bench has 185 lb and the extensions have 60 lb. Never move a load to the other member. If only one member lists a load, leave the other without one. |
 | Nov 16 bench header `225x1, 210x1, 190x3` and five rep results | Read three sets at 190 from the combined evidence. The planned 235 lb press and 275 lb unrack are not completed presses. |
 | Mar 16 bench `90KGx1, 82.5Gx4` | Suggest 82.5 kg and show why the unit needs confirmation. Treat the 100 kg single mentioned only in the note as a separate proposal. |
 | July 13 bench header with six sets and five rep results | Show the conflicting counts and the note about three backdowns. Do not manufacture the missing result. |

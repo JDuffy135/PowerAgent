@@ -10,7 +10,7 @@ type Result = { position: number; round?: number; load: Load; duration?: Quantit
   original_result?: string; outcome?: string; pending_result?: boolean };
 type Activity = { id: string; label: string; kind: string; group?: string; group_kind?: string;
   duration?: Quantity; distance?: Quantity; notes?: string; skipped?: boolean; sets: Result[] };
-export type RecordPreview = { id: string; logged_on: string | null; original_date?: string; date_precision?: string;
+export type RecordPreview = { id: string; logged_on: string | null; original_date?: string; date_precision?: string; year_inferred?: boolean;
   label: string; sources: string[]; notes?: string | string[]; activities?: Activity[]; week?: number;
   days?: number[]; unassigned?: boolean; block_label?: string; weight?: Quantity; time?: string;
   readings?: Quantity[]; condition?: string; supplied_kcal?: string; estimated_kcal?: string;
@@ -52,7 +52,8 @@ export function RecordDetails({ record }: { record: RecordPreview }) {
     <p>Source {record.sources.map(id => id.split(".")[0]).join(", ")}
       {record.original_date && ` · ${record.original_date}`}
       {record.date_precision === "month" && " · first day defaulted"}
-      {record.date_precision === "approximate" && " · approximate date"}</p>
+      {record.date_precision === "approximate" && " · approximate date"}
+      {record.year_inferred && " · year taken from nearby dates"}</p>
     {record.unassigned && <p>Unassigned</p>}
     {record.block_label && <p>{record.block_label}{record.week && ` · Week ${record.week}`}
       {Boolean(record.days?.length) && ` · Days ${record.days!.join(", ")}`}</p>}

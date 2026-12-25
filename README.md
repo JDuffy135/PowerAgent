@@ -1,6 +1,6 @@
 # PowerAgent development
 
-The development stack supports manual entry, local models, text previews, and account-scoped import review and saving. Use synthetic data for development checks.
+The development stack supports manual entry, local models, text previews, account-scoped import review and saving, and analytics services. Use synthetic data for development checks.
 
 ## Quick check
 
@@ -110,7 +110,7 @@ Use **Manage competition preferences** to preview a dated switch or correct a pr
 
 Open **Manage blocks** under Workouts or **Manage phases** from Trends. Leave an end date blank to keep a period open. Block edits preview overlaps and show any workouts that would need a new assignment. The **Workout assignments** view can find merged and continued sessions by program week and day.
 
-Use **Compare training periods** in Trends to inspect two periods side by side. A block comparison can show assigned workouts or all workout records within its dates. Phase comparisons use calendar dates. Coverage lists relevant workout and body record dates through today.
+Use **Training period coverage** in Trends to inspect two periods side by side. A block comparison can show assigned workouts or all workout records within its dates. Phase comparisons use calendar dates. Coverage lists relevant workout and body record dates through today.
 
 ### Text imports
 
@@ -140,11 +140,31 @@ Review the calculated calorie total when you give all three macros and leave cal
 
 ### Saved records and corrections
 
-In **Trends**, choose a record type, set the date range, and select **Browse saved records**. Open a record to inspect its original values, edit it, see its correction history, or preview permanent deletion. **View weigh-in** in Profile opens the current weight's source. After saving or deleting, the list keeps its filters.
+In **Trends**, choose a record type, a measure and dates, then filter by exercise, body site, block, phase, equipment, set purpose or RPE. Select a chart point to open its record. An estimate or a date with several records shows its sources first. The chart is one Tab stop: use the arrow keys to move between points, Enter to open and Escape to close. **Source records for this chart** lists the same records without the chart. **Compare two periods** draws the same measure for both. **Ask about this** attaches a removable reference to the Chat draft.
+
+To list everything of one type, select **Browse saved records**. Open a record to inspect its original values, edit it, see its correction history, or preview permanent deletion. **View weigh-in** in Profile opens the current weight's source. After saving or deleting, the list keeps its filters.
 
 A workout correction opens the same exercise and set controls used for entry. Review the updated workout before saving. If a date would now be shared with another session, confirm the date and review the resulting block membership.
 
 In **Correction history**, select **Restore this value** to review one earlier value and its unit. Confirm the restoration to save a new revision. When another client has changed the record, compare your draft with both the version you opened and the latest saved values before resubmitting.
+
+### Analytics services
+
+Signed-in GET requests under `/api/analytics` calculate from accepted history and write nothing. Trends draws its charts from them.
+
+| Path | Returns |
+| --- | --- |
+| `options` | Exercises with saved sets, blocks and phases for the Trends filters |
+| `training` | Volume, effort, frequency and timed work for a date range, block, phase, week or program day |
+| `strength` | Heaviest singles, unadjusted and RPE-adjusted e1RM, attempts, rep records and dated records for each `exercise_id` |
+| `annual` | Opening and closing 28-day windows, peak and latest result for each competition lift. Defaults to the year ending today |
+| `support/{exercise_id}` | The lift beside work linked to it on each training date |
+| `body` | Bodyweight, circumference and nutrition records in the same dates |
+| `compare` | Repeated `period` values such as `block:ID`, `phase:ID` or `2026-01-01:2026-01-28`, with overlaps counted once in the combined total |
+
+Filters include `straps`, `belt`, `elbow_wraps`, `role`, `muscle`, `purpose` and `min_rpe`. Results name the contributing set IDs, group every exclusion by reason, and link each workout to its editable source. Add `include_sets=true` to `training`, `support` or `compare` for the full set evidence.
+
+Run `PYTHONPATH=backend python3 tests/training_math_checks.py` for the calculation checks. They need no database or containers. `scripts/smoke` exercises the services over HTTPS.
 
 ### Adding protected services
 

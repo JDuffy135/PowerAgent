@@ -117,6 +117,53 @@
       .source-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
       .source-values dt { font-weight: 650; }
       .source-values dd { margin: .2rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .trends > section, .trends > .surface { margin-bottom: 1rem; }
+      .trends .filters { align-items: end; margin-bottom: 1rem; }
+      .trends .filters label { max-width: 20rem; }
+      .trends > div > .choices { margin-bottom: 1.5rem; }
+      .trends .filters input { background: #10181c; }
+      .trends .period-compare { margin: 1rem 0; }
+      .trends summary { cursor: pointer; font-weight: 650; margin: 1rem 0; }
+      .trend-results button { background: transparent; border: 1px solid #63787f; color: #d2dddf; }
+      .more-filters .filters label { flex-basis: 9rem; }
+      .stale { opacity: .5; }
+      .chart { margin: 1.5rem 0; }
+      .chart figcaption, .record-table caption { font-weight: 650; text-align: left; }
+      .chart .plot { position: relative; }
+      .chart svg { display: block; overflow: visible; }
+      .chart text { fill: #cedadc; font-size: 12px; font-variant-numeric: tabular-nums; }
+      .chart .grid { stroke: #2b3c43; stroke-width: 1; }
+      .chart .crosshair { stroke: #8fa3aa; stroke-width: 1; }
+      .chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+      .chart .bar { fill: #3987e5; }
+      .chart .mark { stroke: #16242a; stroke-width: 2; paint-order: stroke; }
+      .chart .series-0 { --series: #3987e5; }
+      .chart .series-1 { --series: #199e70; }
+      .chart .series-2 { --series: #d95926; }
+      .chart .line { stroke: var(--series); }
+      .chart .mark { fill: var(--series); }
+      .chart .mark.hollow { fill: #16242a; stroke: var(--series); }
+      .chart .several { fill: none; stroke: #cedadc; stroke-width: 1.5; }
+      .chart [data-point] { cursor: pointer; outline: none; }
+      .chart .active .mark, .chart .chosen .mark { stroke: #f4f6ef; }
+      .chart .active .bar, .chart .chosen .bar { fill: #8dbbf2; }
+      .chart [data-point]:focus-visible .mark, .chart [data-point]:focus-visible .bar { stroke: #ffda84; stroke-width: 3; }
+      .chart .legend { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; list-style: none; padding: 0; font-size: .9rem; }
+      .chart .legend svg { display: inline-block; vertical-align: middle; margin-right: .4rem; }
+      .chart .tooltip { position: absolute; top: 0; pointer-events: none; background: #10181c; border: 1px solid #63787f;
+        border-radius: .55rem; padding: .6rem .75rem; font-size: .9rem; max-width: 16rem; }
+      .chart .tooltip svg { display: inline-block; vertical-align: middle; }
+      .tooltip span { display: block; color: #cedadc; }
+      .chart-notes { padding-left: 1.2rem; color: #cedadc; }
+      .chart-notes li { margin: .3rem 0; }
+      .point-detail { border: 1px solid #63787f; border-radius: .55rem; padding: 1rem; margin: 1rem 0; background: #111c20; }
+      .point-detail h3 { margin-top: 0; }
+      .record-scroll { overflow-x: auto; margin: 1rem 0; }
+      .record-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+      .record-table caption { margin-bottom: .5rem; font-size: 1rem; }
+      .record-table th, .record-table td { padding: .5rem; text-align: left; vertical-align: top; border-bottom: 1px solid #35484f; }
+      .record-table td span { display: block; color: #cedadc; }
+      .trend-results .record-table button { padding: .25rem .6rem; font-variant-numeric: tabular-nums; }
       #chat { align-self: start; }
       .full #chat { width: min(100%, 44rem); margin: auto; box-sizing: border-box; }
       .chat-actions { margin: 1rem 0; }

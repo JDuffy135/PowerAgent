@@ -13,6 +13,9 @@
 !body-entry.tsx
 !source-editor.tsx
 !source-values.tsx
+!trends.tsx
+!trend-data.ts
+!chart.tsx
 !model-status.tsx
 !import-preview.tsx
 !import-review.tsx

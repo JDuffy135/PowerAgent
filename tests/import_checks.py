@@ -247,6 +247,57 @@ Reps: 1,0,N/A"""
     assert len(source("workouts", "2022-04-14")) == 1
     print("Held replacement, competing summaries, decline without revision and staged date move passed", flush=True)
 
+    # A log in the owner's layout: dashed fields, no year, a load on both superset members, a blank position.
+    from preview_checks import GYM_LOG
+    r = c.start(GYM_LOG)
+    c.post(r, "cancel")
+    text = """2/6 (unprogrammed @11:31 PM to 1:02 AM)
+* BENCH PRESS (190x1, 170x2) / PULLUPS (0)
+- Reps: 1/12, 5/11, 4/10
+- Notes: fine
+* LEG CURLS (90)
+- Reps: 9, , 8
+- Notes:
+* WRIST CURLS (15) / FINGER CURLS (30)
+- Reps:
+- Notes: ran out of time
+* BARBELL HOLDS (200)
+- Reps: 9s, 7s
+- Notes:
+* INCLINE PRESS (40KGx1, 35Gx1) / BAND PULL APARTS
+- Reps: 9/20, 8/18
+- Notes:
+2/4/22 (unprogrammed)
+* ROWS (100)
+- Reps: 8
+"""
+    pending = r = c.start(text)
+    while any(q["code"] == "exercise" for q in r["questions"]):
+        q = next(q for q in r["questions"] if q["code"] == "exercise")
+        r = c.step(r, "answer", q["id"], value=q["choices"][0]["value"])
+    assert [q["code"] for q in r["questions"]] == ["load_unit"], r["questions"]
+    pending = c.save(r)
+    key = source("workouts", "2022-02-06")[0]["id"]
+    workout = c.use("workouts/" + key)
+    acts = workout["activities"]
+    bench, pullups, curls, wrist, finger, holds, incline, band = acts
+
+    def pounds(a):
+        return [s["load"] and (str(int(float(s["load"]))), s["load_unit"], s["load_meaning"]) for s in a["sets"]]
+    assert pounds(bench) == [("190", "lb", "total")] + [("170", "lb", "total")] * 2, pounds(bench)
+    assert pounds(pullups) == [("0", "lb", "added")] * 3
+    assert [s["full_reps"] for s in curls["sets"]] == [9, 8]
+    assert pounds(wrist) == [("15", "lb", "total")] and pounds(finger) == [("30", "lb", "total")]
+    assert wrist["group_id"] == finger["group_id"] and wrist["sets"][0]["full_reps"] is None
+    assert [s["duration_input"] for s in holds["sets"]] == ["9", "7"] and pounds(holds)[0][0] == "200"
+    assert workout["started_at"].startswith("23:31") and workout["ended_at"].startswith("01:02")
+    assert [p and p[0] for p in pounds(incline)] == ["40", None] and len(band["sets"]) == 2
+    unit = dict(action="answer", ids=[pending["questions"][0]["id"]], value="kg")
+    approve(pending, unit)
+    assert pounds(c.use("workouts/" + key)["activities"][6]) == [("40", "kg", "total"), ("35", "kg", "total")]
+    assert c.start(text)["totals"]["unchanged"] == 2
+    print("Owner layout with superset loads, inferred years, timed holds and blank positions passed", flush=True)
+
     collision = c.start("2024-04-22 Ride\nTime: 30:12")
     deferred = c.save(collision)
     assert len(source("workouts", "2024-04-22")) == 1

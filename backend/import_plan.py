@@ -375,7 +375,8 @@ class Plan:
                 r["block_id"] = answer
         if (r.get("week") or r.get("days")) and (r.get("block_id") or r.get("create_block")):
             if self.ask(e, "program", "program", "Keep the proposed week and days? Skip removes labels only.",
-                        [("accept", "Keep program labels"), SKIP]) != "accept":
+                        [("accept", "Keep program labels"), SKIP],
+                        group="program:" + token(r.get("block_id") or r["create_block"])) != "accept":
                 r.update(week=None, days=[])
         else:
             r.update(week=None, days=[])
@@ -419,6 +420,8 @@ class Plan:
             code = q["code"]
             target, proposed = q.get("target") or {}, q.get("proposed") or {}
             members = by_heading.get(q.get("heading"), [])
+            if target.get("member") and code in {"load_unit", "load", "set_count"}:
+                members = [a for a in members if a.get("member", 1) == target["member"]] or members
             sets = [s for a in members for s in a["sets"]]
             choices, edit, group = [], None, None
             if code == "load_unit":
@@ -462,9 +465,10 @@ class Plan:
             elif code == "set_result" and answer and answer != "skip":
                 result = reported_result(answer)
                 check(result, "Enter a valid result.")
-                for s in members[target["member"] - 1]["sets"]:
-                    if s["position"] == target["position"]:
-                        s.update(result, pending_result=False)
+                for a in members:
+                    for s in a["sets"]:
+                        if a.get("member", 1) == target["member"] and s["position"] == target["position"]:
+                            s.update(result, pending_result=False)
             elif code == "pairing" and answer and answer != "skip":
                 a = next(a for a in members if a["id"] == answer)
                 a["sets"].append(dict(position=target["round"], round=target["round"], load=dict(kind="unknown"),

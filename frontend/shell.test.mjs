@@ -19,8 +19,14 @@ const profile = {
   squat: null, deadlift: null, competition_lifts: [], current_weight: null, weight_ambiguous: false,
 };
 
+const calendar = { first: null, last: null, first_basis: "earliest_record", through_today: true, scope: "calendar", named: [] };
+const noBody = { today: "2026-12-24", period: calendar, withheld_imports: { bodyweight: 0, circumference: 0, nutrition: 0 },
+  bodyweight: { readings: [], change: null }, circumference: [], nutrition: { dates: 0, elapsed_days: 0, records: [],
+    metrics: Object.fromEntries(["kcal", "protein_g", "carbohydrate_g", "fat_g"].map(name => [name, { dates: 0, average: null }])) } };
+const amount = (value, unit) => ({ value: String(value), unit, display: { value: String(value), unit } });
+
 async function render(t, initial, profileWrite, exerciseRequest, periodRequest, workoutRequest, bodyRequest, sourceRequest,
-  modelRequest, importRequest) {
+  modelRequest, importRequest, analyticsRequest) {
   const { window } = new JSDOM(readFileSync("index.html"), {
     url: "https://localhost/", runScripts: "outside-only", pretendToBeVisual: true,
   });
@@ -42,6 +48,11 @@ async function render(t, initial, profileWrite, exerciseRequest, periodRequest, 
     requests.push(url);
     if (url === "/api/imports" && !importRequest) return Response.json([]);
     if (url.startsWith("/api/imports")) return importRequest(url, options);
+    if (url.startsWith("/api/analytics/")) {
+      assert.ok(options.headers["X-PowerAgent-Account"]);
+      if (analyticsRequest) return analyticsRequest(new URL(url, "https://localhost"), options);
+      return url.endsWith("/options") ? Response.json({ today: "2026-12-24", exercises: [], blocks: [], phases: [] }) : Response.json(noBody);
+    }
     if (url === "/api/profile") return Response.json({ ...profile, setup_complete: session.setupComplete });
     if (url === "/api/profile/preview") return Response.json({});
     if (url === "/api/profile/setup") return profileWrite(options, next => { session = next; });
@@ -212,7 +223,7 @@ test("keyboard navigation, filters, Upload selections and independent Chat draft
   assert.ok(doc.activeElement === button("Open chat panel"));
   await user.keyboard("{Enter}");
   assert.equal(ui.getByLabelText("Draft question").value, "First draft");
-  assert.ok(requests.every(url => ["/api/auth/session", "/api/profile", "/api/body-entry/form", "/api/imports"].includes(url)));
+  assert.ok(requests.every(url => ["/api/auth/session", "/api/profile", "/api/body-entry/form", "/api/imports", "/api/analytics/options"].includes(url)));
 });
 
 test("loading, failure, retry and empty history stay distinct", async t => {
@@ -425,7 +436,7 @@ test("Trends compares overlapping phases and retains each period's workout sourc
     });
   });
   await heading("Trends");
-  await user.click(button("Compare training periods"));
+  await user.click(button("Training period coverage"));
   await heading("Training periods");
   const primary = within(await ui.findByRole("group", { name: "First period" }));
   const additional = within(ui.getByRole("group", { name: "Second period (optional)" }));
@@ -801,4 +812,187 @@ test("an import resumes without the file, saves from the summary and recovers a 
   await app.heading("Import saved");
   assert.equal(writes, 1);
   assert.ok(!ui.queryByRole("button", { name: "Save import" }));
+});
+
+const ride = "11111111-1111-4111-8111-111111111111";
+const upper = "22222222-2222-4222-8222-222222222222";
+const meet = "33333333-3333-4333-8333-333333333333";
+const block = { id: "block-id", name: "Synthetic block", starts_on: "2026-12-01", ends_on: "2026-12-23", status: "completed" };
+const choices = { today: "2026-12-24", phases: [], blocks: [block], exercises: [
+  { id: "bench", name: "Bench press", sets: 9, type: "competition" }, { id: "bike", name: "Recumbent bike", sets: 1, type: "health" }] };
+const session = (id, on, description, work) => ({ id, on, description, approximate_date: false, block: null, week: null, days: [], work });
+const sessions = {
+  [ride]: session(ride, "2026-12-18", "Synthetic ride", [{ exercise: "Recumbent bike", kind: "cardio", sets: 1,
+    seconds: { value: "1770", display: "1770" }, distance: null }]),
+  [upper]: session(upper, "2026-12-18", "Unprogrammed upper", [{ exercise: "Bench press", kind: "exercise", sets: 3, seconds: null, distance: null }]),
+  [meet]: session(meet, "2026-12-15", "Mock meet", [{ exercise: "Bench press", kind: "exercise", sets: 3, seconds: null, distance: null }]),
+};
+const december = { ...calendar, first: "2026-12-01", last: "2026-12-24" };
+const trained = { today: "2026-12-24", withheld_imports: 0, period: december, workouts: sessions, dates: [], timed: [], exercises: [],
+  volume: { sets: 6, full_reps: 6, load_volume: [], load_not_counted: [], excluded: [] },
+  effort: { threshold: { value: "8", display: "8" }, sets_at_or_above: 0, reported: [], assumed: [], below: [], uncertain: [],
+    assumed_uncertain: [], needs_review: [], unknown: [] },
+  frequency: { workout_ids: [meet, ride, upper], training_date_count: 2, sessions: 3, dates_per_week: { value: "0.6", display: "0.6" },
+    weeks: [], unlogged_spans: [] }, excluded_by_filters: [],
+  coverage: { saved_sessions: 3, first_saved: "2026-12-15", last_saved: "2026-12-18", sessions_without_matching_work: [],
+    sessions_with_pending_review: [], approximate_dates_near_endpoints: [] } };
+
+test("a shared date lists both sessions by keyboard and returns focus after the source closes", async t => {
+  const asked = [];
+  const { ui, user, button, heading, doc, window } = await render(t, alpha, undefined, undefined, undefined,
+    url => Response.json({ id: url.split("/").at(-1), logged_on: "2026-12-18", description: "Synthetic ride", activities: [], days: [] }), undefined,
+    url => Response.json({ id: url.split("/").at(-1), kind: "workouts", revision: 1, values: { logged_on: "2026-12-18", description: "Synthetic ride", entries: [] },
+      original: {}, history: [], source: [], activities: [], original_logged_on: null, estimated_kcal: null }), undefined, undefined, url => {
+      if (url.pathname.endsWith("/options")) return Response.json(choices);
+      asked.push(url.pathname + url.search);
+      if (!url.pathname.endsWith("/training")) return Response.json({ detail: "Synthetic outage" }, { status: 503 });
+      return Response.json(url.searchParams.has("block_id") ? { ...trained, workouts: {}, frequency: { ...trained.frequency, workout_ids: [] } } : trained);
+    });
+  await heading("Trends");
+  assert.match((await ui.findByRole("alert")).textContent, /Unable to load this chart. Synthetic outage/);
+  assert.ok(!ui.queryByText(/No results/));
+  await user.selectOptions(ui.getByLabelText("Measure"), "sessions");
+  const shared = await ui.findByRole("button", { name: "Dec 18, 2026, 2 sessions, 2 records" });
+  assert.equal(shared.getAttribute("tabindex"), "0");
+  shared.focus();
+  await user.keyboard("{ArrowLeft}");
+  assert.equal(doc.activeElement.getAttribute("aria-label"), "Dec 15, 2026, 1 session");
+  await user.keyboard("{ArrowRight}{Enter}");
+  assert.equal(doc.activeElement.textContent, "Dec 18, 2026, 2 sessions, 2 records");
+  const detail = within(ui.getByRole("region", { name: "Selected point" }));
+  assert.ok(detail.getByText("Recumbent bike · 29:30, distance unknown"));
+  assert.ok(detail.getByRole("button", { name: "Open record · 2026-12-18 · Unprogrammed upper" }));
+  const openRide = detail.getByRole("button", { name: "Open record · 2026-12-18 · Synthetic ride" });
+  openRide.focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => assert.equal(doc.activeElement.textContent, "Workout · 2026-12-18"), { container: doc });
+  assert.equal(window.location.hash, `#source/workouts/${ride}`);
+  await user.click(button("Back to chart"));
+  assert.ok(doc.activeElement === openRide);
+  await user.keyboard("{Escape}");
+  assert.ok(doc.activeElement === shared);
+  assert.ok(!ui.queryByRole("region", { name: "Selected point" }));
+
+  // A reference stays on the draft until the lifter removes it.
+  await user.click(button("Ask about this chart"));
+  assert.ok(ui.getByText("Asking about · Training sessions chart"));
+  await user.type(ui.getByLabelText("Draft question"), "Which was the ride?");
+  await user.click(button("Upload"));
+  await user.click(button("Trends"));
+  await user.click(await ui.findByRole("button", { name: "Dec 18, 2026, 2 sessions, 2 records" }));
+  assert.ok(ui.getByText("Asking about · Training sessions chart"));
+  await user.click(button("Ask about this · 2026-12-18 · Synthetic ride"));
+  assert.ok(ui.getByText("Asking about · 2026-12-18 · Synthetic ride"));
+  await user.click(button("New conversation"));
+  assert.ok(!ui.queryByText(/Asking about/));
+  await user.selectOptions(ui.getByLabelText("Conversation"), "0");
+  await user.click(button("Remove reference"));
+  assert.ok(!ui.queryByText(/Asking about/));
+  assert.equal(ui.getByLabelText("Draft question").value, "Which was the ride?");
+
+  // An empty result names its filters and can be cleared.
+  await user.selectOptions(ui.getByLabelText("Block"), "block-id");
+  await ui.findByText("No results match these dates and filters.");
+  assert.ok(ui.getByText("Active filters: Block Synthetic block (2026-12-01 to 2026-12-23)"));
+  await user.click(button("Clear filters"));
+  await ui.findByRole("button", { name: "Dec 18, 2026, 2 sessions, 2 records" });
+});
+
+test("strength keeps three series apart, leaves gaps and explains an estimate", async t => {
+  const rows = { single: { workout_id: meet, on: "2026-12-15", full_reps: 1, rpe: null, load: 250 },
+    five: { workout_id: upper, on: "2026-12-18", full_reps: 5, rpe: "8", load: 225 } };
+  const sets = Object.fromEntries(Object.entries(rows).map(([id, row]) => [id, { ...row, exercise: "Bench press", exercise_id: "bench", position: 1,
+    result: "completed", reported_reps: String(row.full_reps), purpose: null, notes: null, execution_side: null, straps: null, belt: true,
+    elbow_wraps: false, equipment: null, load: { ...amount(row.load, "lb"), entered: { value: String(row.load), unit: "lb" }, convention: "total" },
+    effort: { rating: row.rpe, status: row.rpe ? "reported" : "unknown" } }]));
+  const best = (value, id) => ({ value: amount(value, "lb"), set_ids: [id], dates: [rows[id].on] });
+  const group = (value, id) => ({ overall: best(value, id), period: best(value, id), excluded: [] });
+  const strength = { today: "2026-12-24", withheld_imports: 0, period: december, excluded_by_filters: [], approximate_dates_near_endpoints: [],
+    sets, workouts: sessions, estimates: { five: { performed_reps: 5,
+      unadjusted: { calculation_reps: "5", formula: "epley", e1rm: amount(262.5, "lb") },
+      adjusted: { calculation_reps: "7", formula: "brzycki", e1rm: amount(270, "lb") } } },
+    exercises: [{ exercise: { id: "bench", name: "Bench press" }, excluded: [], other_resistance: [], series: [{ convention: "total", side: null,
+      measures: { heaviest_load: group(250, "single"), heaviest_single: group(250, "single"), heaviest_attempt: group(250, "single"),
+        unadjusted_e1rm: group(262.5, "five"), adjusted_e1rm: group(270, "five") }, rep_records: { at_least: [], exact: [] },
+      sessions: [{ workout_id: meet, on: "2026-12-15", heaviest_single: best(250, "single"), unadjusted_e1rm: null, adjusted_e1rm: null },
+        { workout_id: upper, on: "2026-12-18", heaviest_single: null, unadjusted_e1rm: best(262.5, "five"), adjusted_e1rm: best(270, "five") }] }] }] };
+  const asked = [];
+  const { ui, user, button, heading, doc } = await render(t, alpha, ...Array(8), url => {
+    asked.push(url);
+    return Response.json(url.pathname.endsWith("/options") ? choices : url.pathname.endsWith("/compare") ? { changes: [{ earlier: 0, later: 1, measures: [
+      { measure: "heaviest_single", exercise_id: "bench", convention: "total", side: null, earlier: amount(210, "lb"), later: amount(250, "lb"),
+        change: { difference: amount(40, "lb"), percent: { value: "19.04", display: "19" } } }] }] } : strength);
+  });
+  await heading("Trends");
+  await ui.findByRole("table", { name: "Bench press records" });
+  assert.equal(doc.querySelectorAll("[data-point]").length, 3);
+  assert.ok(ui.getByRole("button", { name: "Dec 15, 2026, Observed single 250 lb" }));
+  assert.ok(ui.getAllByText("Belt, no elbow wraps").length);
+  await user.click(ui.getByRole("button", { name: "Dec 18, 2026, RPE-adjusted e1RM 270 lb" }));
+  const explained = within(ui.getByRole("region", { name: "Selected point" }));
+  assert.ok(explained.getByText("Adjustment: 5 performed + (10 − RPE 8) = 7 calculation reps"));
+  assert.ok(explained.getByText("Brzycki: 225 lb × 36 ÷ (37 − 7) = 270 lb estimated"));
+  await user.click(button("Close details"));
+  await user.click(ui.getByText("Equipment, set purpose and RPE"));
+  await user.selectOptions(ui.getByLabelText("Belt"), "used");
+  await ui.findByRole("columnheader", { name: "Best with these filters, all dates" });
+  assert.equal(asked.at(-1).searchParams.get("belt"), "used");
+
+  await user.click(button("Compare two periods"));
+  const first = within(ui.getByRole("group", { name: "First period" }));
+  const second = within(ui.getByRole("group", { name: "Second period" }));
+  await user.selectOptions(first.getByLabelText("Period"), "block:block-id");
+  assert.ok(ui.getByText("Choose both periods to compare the same measure."));
+  await user.selectOptions(second.getByLabelText("Period"), "block:block-id");
+  await ui.findByText(/These periods overlap/);
+  assert.ok(ui.getByRole("table", { name: "Change between periods" }).textContent.includes("+40 lb+19%"));
+  assert.deepEqual(asked.at(-1).searchParams.getAll("period"), ["block:block-id", "block:block-id"]);
+  assert.equal(asked.at(-1).searchParams.get("belt"), "used");
+});
+
+test("a chart correction refreshes the point and explains a record that leaves the dates shown", async t => {
+  const id = "44444444-4444-4444-8444-444444444444";
+  let values = { logged_on: "2026-12-24", weight: { value: "2000", unit: "lb" }, recorded_at: null, approximate: false, notes: null };
+  const { ui, user, button, heading, doc } = await render(t, { ...alpha, recordTypes: ["bodyweight"] }, ...Array(5), (url, options) => {
+    if (!options.body) return Response.json({ id, kind: "bodyweight", revision: 1, original: values, values, history: [], source: [], activities: [],
+      original_logged_on: null, estimated_kcal: null });
+    const { draft, fields } = JSON.parse(options.body);
+    if (url.endsWith("/preview")) return Response.json({ token: "token", ready: true, after: { ...values, ...fields } });
+    values = { ...values, ...draft.fields };
+    return Response.json({ id, revision: 2, logged_on: values.logged_on });
+  }, undefined, undefined, url => {
+    if (url.pathname.endsWith("/options")) return Response.json(choices);
+    const inside = !url.searchParams.get("first") || values.logged_on >= url.searchParams.get("first");
+    return Response.json({ ...noBody, period: { ...calendar, first: url.searchParams.get("first") ?? values.logged_on, last: "2026-12-24" },
+      bodyweight: { change: null, readings: inside ? [{ id, on: values.logged_on, notes: null, approximate: false, entered: values.weight,
+        ...amount(values.weight.value, "lb") }] : [] } });
+  });
+  await heading("Trends");
+  await user.selectOptions(ui.getByLabelText("Date range"), "Last 28 days");
+  await user.click(await ui.findByRole("button", { name: "Dec 24, 2026, 2,000 lb" }));
+  await user.click(await ui.findByRole("button", { name: "Edit" }));
+  await user.click(button("Cancel"));
+  await user.click(button("Back to chart"));
+  await ui.findByRole("button", { name: "Dec 24, 2026, 2,000 lb" });
+
+  async function correct(label, value) {
+    await user.click(await ui.findByRole("button", { name: "Edit" }));
+    const field = ui.getByLabelText(label);
+    await user.clear(field);
+    await user.type(field, value);
+    await user.click(button("Preview change"));
+    await user.click(await ui.findByRole("button", { name: "Save correction" }));
+  }
+  await user.click(ui.getByRole("button", { name: "Dec 24, 2026, 2,000 lb" }));
+  await correct("Weight", "200");
+  const point = await ui.findByRole("button", { name: "Dec 24, 2026, 200 lb" });
+  assert.ok(ui.getByText("Correction saved."));
+  assert.equal(ui.getByLabelText("Date range").value, "Last 28 days");
+  await user.click(point);
+  await correct("Date", "2026-10-01");
+  await ui.findByText(/now dated 2026-10-01. That is outside the dates shown \(2026-11-27 to 2026-12-24\)/);
+  await ui.findByText("No results match these dates and filters.");
+  await user.click(button("Open corrected record"));
+  await ui.findByRole("heading", { name: "Weigh-in · 2026-10-01" });
+  assert.ok(doc.activeElement.textContent.includes("2026-10-01"));
 });

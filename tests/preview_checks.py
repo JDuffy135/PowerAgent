@@ -1,4 +1,5 @@
 """Synthetic coverage, source alignment and selected-type regression cases."""
+from collections import Counter
 from datetime import date, timedelta
 import unittest
 
@@ -23,6 +24,61 @@ Unclassified fragment
 2024-03-14 Bike ride
 Time: 24:15
 Distance: unknown
+"""
+
+
+# Newest first, dashed fields, no years on most dates, one title year. All values are invented.
+GYM_LOG = """*** LIFTING 2024
+12/28/23 - ??/??/??
+
+MEASUREMENTS:
+* 1/14/24
+Arms: 13.5” (both sides)
+
+BODYWEIGHT TRACKING (in pounds, beginning of each month):
+JAN: 171.5
+FEB: 172.5 (+1.0) [peak weight was ~174 pounds]
+————————>>
+
+1/9 (block 2 w2d4-5 @11:31 PM to 1:02 AM)
+* BENCH PRESS (190x1, 170x2) / PULLUPS (0)
+- Reps: 1/12, 5/11, 4/10
+- Notes: fine
+* ADDUCTORS (120x2, 110x1) / ABDUCTORS (160)
+- Reps: 15/14, 12/11, N/A
+- Notes:
+* LOW BAR SQUAT (300x1, 260x2)
+- Reps: 1, 3, 3
+- Notes: top set was a few inches too high
+* DEAD ARM HANGS (0)
+- Reps: 40s, 35s
+- Notes: use the wide handles instead of the narrow ones
+
+1/3 (CARDIO)
+* BIKE RIDE (light - moderate)
+- Distance: ??? (2 loops around the park)
+- Time: 21:30
+- Notes: easy
+
+1/2 (offseason w1d2-kinda @~9:15 PM to 10:20 PM)
+* BENCH PRESS (90KGx1 (~198lbs), 80KGx1, (~176lbs), 75KGx2paused (~165lbs))
+- Reps: 1, 3, 4, 4
+- Notes: FORM: elbows in
+* CABLE FACEPULLS (30)
+- Reps: 15, 15
+- Notes: 2x15 with 30x1,
+- 25x1
+* LEG CURLS (90x2, 80x1)
+- Reps: N/A
+- Notes: no time
+* REVIEW NOTES:
+- Things to change: sleep more (at least 8 hours), and eat
+
+12/28/23 (block 1 w9d1)
+* ROWS (100)
+- Reps: 8, , 7
+- Notes:
+- [ ]
 """
 
 
@@ -114,6 +170,62 @@ Reps: 25,25,25,25
         self.assertEqual(c["sets"][0]["load"]["meaning"], "added")
         self.assertEqual(d["sets"][3]["load"]["kind"], "fixed")
         self.assertEqual(out["coverage"]["counts"]["omitted"], 3)
+
+    def test_gym_log(self):
+        out = self.parse(GYM_LOG)
+        first, ride, second, oldest = out["records"]
+        self.assertEqual([r["logged_on"] for r in out["records"]],
+                         ["2024-01-09", "2024-01-03", "2024-01-02", "2023-12-28"])
+        self.assertEqual([bool(r.get("year_inferred")) for r in out["records"]], [True, True, True, False])
+        self.assertEqual([(r["label"], r["block_label"], r["week"], r["days"]) for r in out["records"]],
+                         [("w2d4-5", "block 2", 2, [4, 5]), ("CARDIO", None, None, []),
+                          ("w1d2-kinda", "offseason", 1, [2]), ("w9d1", "block 1", 9, [1])])
+        self.assertEqual((first["start_time"], first["end_time"]), ("11:31 PM", "1:02 AM"))
+        self.assertNotIn("start_time", second)
+
+        def loads(activity):
+            return [s["load"].get("value") for s in activity["sets"]]
+        bench, pullups, adductors, abductors, squat, hang = first["activities"]
+        self.assertEqual((bench["label"], loads(bench)), ("BENCH PRESS", ["190", "170", "170"]))
+        self.assertEqual((pullups["label"], loads(pullups)), ("PULLUPS", ["0"] * 3))
+        self.assertEqual({s["load"]["meaning"] for s in pullups["sets"]}, {"added"})
+        self.assertEqual([s["full_reps"] for s in pullups["sets"]], [12, 11, 10])
+        self.assertEqual((loads(adductors), loads(abductors)), (["120", "120"], ["160", "160"]))
+        self.assertEqual([bool(s.get("pending_result")) for s in squat["sets"]], [True, False, False])
+        self.assertEqual([s["duration"]["value"] for s in hang["sets"]], ["40", "35"])
+        self.assertFalse(any(s.get("full_reps") for s in hang["sets"]))
+
+        bike, = ride["activities"]
+        self.assertEqual((bike["label"], bike["duration"]["value"], bike["distance"]), ("BIKE RIDE", "1290", None))
+        self.assertIn("2 loops", bike["notes"])
+        self.assertIn("light - moderate", bike["notes"])
+        heavy, paused, *_ = second["activities"]
+        self.assertEqual((heavy["label"], loads(heavy)), ("BENCH PRESS", ["90", "80"]))
+        self.assertEqual((paused["label"], loads(paused)), ("BENCH PRESS · paused", ["75", "75"]))
+        self.assertEqual(Counter(q["code"] for q in out["questions"]), {
+            "load_unit": 2, "pairing": 1, "contradictory_result": 1, "continuation": 1})
+        self.assertEqual([p["excerpt"][:8] for p in out["passages"] if p["disposition"] == "unrecognized"],
+                         ["* REVIEW", "- Things"])
+        self.assertEqual([r["weight"]["value"] for r in self.parse(GYM_LOG, "bodyweight")["records"]], ["171.5", "172.5"])
+        reading, = self.parse(GYM_LOG, "measurements")["records"]
+        self.assertEqual((reading["logged_on"], reading["readings"][0]["unit"]), ("2024-01-14", "in"))
+
+    def test_inferred_years(self):
+        def years(text):
+            return [r["logged_on"] and r["logged_on"][:4] for r in self.parse(text)["records"]]
+        def log(*dates):
+            return "\n".join(f"{d} (gym)\n* ROWS (100)\n- Reps: 8" for d in dates)
+        self.assertEqual(years(log("1/4", "12/30", "12/28/22")), ["2023", "2022", "2022"])
+        self.assertEqual(years(log("12/28/22", "12/30", "1/4")), ["2022", "2022", "2023"])
+        self.assertEqual(years("Lifting 2023\n" + log("3/9", "3/4")), ["2023", "2023"])
+        # No anchor, a crossed New Year, a title that disagrees, a long gap and conflicting neighbors all ask.
+        self.assertEqual(years(log("3/9", "3/4")), [None, None])
+        self.assertEqual(years("Lifting 2023\n" + log("1/4", "12/30")), [None, None])
+        self.assertEqual(years("Lifting 2023\n" + log("3/9", "3/4/21")), [None, "2021"])
+        self.assertEqual(years(log("8/20", "1/4/22")), [None, "2022"])
+        self.assertEqual(years(log("2/1/21", "3/1", "4/1/23")), ["2021", None, "2023"])
+        ahead = date.today() + timedelta(days=9)
+        self.assertEqual(years(log(f"{ahead.month}/{ahead.day}", date.today().strftime("%m/%d/%Y")))[0], None)
 
     def test_synthetic_scale(self):
         dates = [date(2024, 1, 1) + timedelta(days=i) for i in range(285)]

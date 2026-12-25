@@ -8,6 +8,7 @@ import { BodyEntry, bodyKinds, type BodyKind } from "./body-entry";
 import { SourceBrowser, sourceFromHash, sourceHref, type SourceLink } from "./source-editor";
 import { ModelChangeNotice, ModelStatus, type ModelNotice } from "./model-status";
 import { ImportPreview } from "./import-preview";
+import { Trends, type Reference } from "./trends";
 
 const kinds = {
   workouts: "Workouts", nutrition: "Nutrition", bodyweight: "Bodyweight",
@@ -54,51 +55,14 @@ function Upload({ username, refresh, kind, select, openLibrary, manageBlocks, st
   </>;
 }
 
-function Trends({ records, openUpload, openPeriods, target, sourceBrowser }: {
-  records: Kind[]; openUpload: (kind: Kind) => void; openPeriods: (view: PeriodView) => void;
-  target?: SourceLink;
-  sourceBrowser: (kind: Kind, range: string) => ReactNode;
-}) {
-  const [kind, setKind] = useState<Kind>(records[0] ?? "workouts");
-  const [range, setRange] = useState("All dates");
-  const [browse, setBrowse] = useState(false);
-  if (target && !browse) { setBrowse(true); setKind(target.kind); }
-  return <>
-    <div hidden={Boolean(target)}>
-      <div className="filters">
-        <label>Record type
-          <select value={kind} onChange={e => setKind(e.target.value as Kind)}>
-            {types.map(key => <option key={key} value={key}>{kinds[key]}</option>)}
-          </select>
-        </label>
-        <label>Date range
-          <select value={range} onChange={e => setRange(e.target.value)}>
-            {["All dates", "Last 28 days", "Last 12 months"].map(item => <option key={item}>{item}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="choices">
-        <button onClick={() => openPeriods("phases")}>Manage phases</button>
-        <button onClick={() => openPeriods("compare")}>Compare training periods</button>
-      </div>
-      <section className="surface">
-        <h2>{kinds[kind]} · {range}</h2>
-        {records.includes(kind) ?
-          <button type="button" onClick={() => setBrowse(true)}>Browse saved records</button> :
-          <><p role="status">No {kinds[kind].toLowerCase()} records yet.</p>
-            <button onClick={() => openUpload(kind)}>Go to Upload · {kinds[kind]}</button></>}
-      </section>
-    </div>
-    {browse && sourceBrowser(kind, range)}
-  </>;
-}
+type Draft = { text: string; reference?: Reference };
+const written = (draft: Draft) => Boolean(draft.text || draft.reference);
 
-function Chat({ full, toggleFull, close, drafts, setDrafts }: {
-  full: boolean; toggleFull: () => void; close: () => void;
-  drafts: string[]; setDrafts: (drafts: string[]) => void;
+function Chat({ full, toggleFull, close, drafts, setDrafts, active, setActive, openSource }: {
+  full: boolean; toggleFull: () => void; close: () => void; active: number; setActive: (active: number) => void;
+  drafts: Draft[]; setDrafts: (drafts: Draft[]) => void; openSource: (link: SourceLink) => void;
 }) {
-  const [active, setActive] = useState(0);
-  const dirty = drafts.some(Boolean);
+  const dirty = drafts.some(written);
   useEffect(() => {
     if (!dirty) return;
     function warn(event: BeforeUnloadEvent) {
@@ -108,6 +72,9 @@ function Chat({ full, toggleFull, close, drafts, setDrafts }: {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+  const { text, reference } = drafts[active];
+  const question = useRef<HTMLTextAreaElement>(null);
+  const change = (next: Partial<Draft>) => setDrafts(drafts.map((draft, index) => index === active ? { ...draft, ...next } : draft));
 
   return <>
     <div className="chat-actions">
@@ -119,12 +86,19 @@ function Chat({ full, toggleFull, close, drafts, setDrafts }: {
         {drafts.map((_, i) => <option key={i} value={i}>Conversation {i + 1}</option>)}
       </select>
     </label>
-    <button onClick={() => { setActive(drafts.length); setDrafts([...drafts, ""]); }}>
+    <button onClick={() => { setActive(drafts.length); setDrafts([...drafts, { text: "" }]); }}>
       New conversation
     </button>
+    {reference && <section className="profile-group" aria-label="Attached reference">
+      <strong>Asking about · {reference.label}</strong>
+      {reference.details.length > 0 && <ul>{reference.details.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+      <div className="choices">
+        {reference.source && <button type="button" onClick={() => openSource(reference.source!)}>Open source</button>}
+        <button type="button" onClick={() => { change({ reference: undefined }); question.current?.focus(); }}>Remove reference</button>
+      </div>
+    </section>}
     <label>Draft question
-      <textarea rows={6} value={drafts[active]} aria-describedby="draft-info"
-        onChange={e => setDrafts(drafts.map((d, i) => i === active ? e.target.value : d))} />
+      <textarea ref={question} rows={6} value={text} aria-describedby="draft-info" onChange={e => change({ text: e.target.value })} />
     </label>
     <p id="draft-info">Drafts stay in this tab until you reload or sign out. Sending questions is not available yet.</p>
   </>;
@@ -175,14 +149,15 @@ export function Shell({ account, signOut, refresh }: {
   function leave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if ((profileDirty.current || libraryDirty.current || periodDirty.current || workoutDirty.current || sourceDirty.current ||
-         Object.values(bodyDirty.current).some(Boolean) || drafts.some(Boolean)) &&
+         Object.values(bodyDirty.current).some(Boolean) || drafts.some(written)) &&
         !window.confirm("Discard your unsaved changes and sign out?")) return;
     if (sourceTarget) setSourceLink(undefined);
     signOut(event);
   }
   const [upload, setUpload] = useState<Kind>("workouts");
   const [chat, setChat] = useState<"closed" | "panel" | "full">("closed");
-  const [drafts, setDrafts] = useState([""]);
+  const [drafts, setDrafts] = useState<Draft[]>([{ text: "" }]);
+  const [conversation, setConversation] = useState(0);
   const [menu, setMenu] = useState(false);
   const avatar = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -240,6 +215,18 @@ export function Shell({ account, signOut, refresh }: {
   function panel(open: boolean) {
     setChat(open ? "panel" : "closed");
     focusAfterNavigation.current = open ? chatHeading : opener;
+  }
+
+  function ask(reference: Reference) {
+    setDrafts(drafts.map((draft, index) => index === conversation ? { ...draft, reference } : draft));
+    panel(true);
+  }
+
+  function openSource(link: SourceLink) {
+    if (sourceDirty.current && !window.confirm("Discard your source edit?")) return;
+    sourceDirty.current = false;
+    setSourceLink(link);
+    go("Trends");
   }
 
   useEffect(() => {
@@ -336,13 +323,16 @@ export function Shell({ account, signOut, refresh }: {
               setReturnToWorkout(false);
             }} /></div>} /></div>
         <div hidden={page !== "Trends"}><Trends records={account.recordTypes} openPeriods={openPeriods}
+          username={account.username} active={page === "Trends" && !full} refresh={refresh} ask={ask}
+          setTarget={setSourceLink}
           openUpload={kind => { setUpload(kind); go("Upload"); }}
           target={sourceTarget}
-          sourceBrowser={(kind, range) => <SourceBrowser kind={kind} range={range} target={sourceTarget} setTarget={setSourceLink}
+          sourceBrowser={browser => <SourceBrowser {...browser} target={sourceTarget} setTarget={setSourceLink} ask={ask}
               active={page === "Trends" && !full} username={account.username}
               dirty={value => { sourceDirty.current = value; }}
               refresh={refresh}
               changed={changed => {
+                browser.changed(changed);
                 if (changed.kind === "bodyweight") setWeightVersion(previous => previous + 1);
               }}
               openLibrary={() => { setReturnToSource(true); openLibrary(); }}
@@ -351,12 +341,7 @@ export function Shell({ account, signOut, refresh }: {
         <div className="profile-page" hidden={page !== "Profile"}>
           {visitedProfile && <Profile setup={false} username={account.username} refresh={refresh}
             dirty={markProfileDirty} addWeight={addWeight} openLibrary={openLibrary} libraryVersion={libraryVersion} weightVersion={weightVersion}
-            openWeight={id => {
-              if (sourceDirty.current && !window.confirm("Discard your source edit?")) return;
-              sourceDirty.current = false;
-              setSourceLink({ kind: "bodyweight", id });
-              go("Trends");
-            }} />}
+            openWeight={id => openSource({ kind: "bodyweight", id })} />}
         </div>
         <div hidden={page !== "Exercise library"}>
           {visitedLibrary && <ExerciseLibrary username={account.username} refresh={refresh} active={page === "Exercise library"}
@@ -372,7 +357,7 @@ export function Shell({ account, signOut, refresh }: {
       <section role={full ? "main" : "complementary"} id="chat" aria-label="Chat"
         hidden={chat === "closed"} className="surface">
         <h1 ref={chatHeading} tabIndex={-1}>Chat</h1>
-        <Chat drafts={drafts} setDrafts={setDrafts} full={full} toggleFull={() => full ? panel(true) : go("Chat")} close={() => panel(false)} />
+        <Chat drafts={drafts} setDrafts={setDrafts} active={conversation} setActive={setConversation} openSource={openSource} full={full} toggleFull={() => full ? panel(true) : go("Chat")} close={() => panel(false)} />
       </section>
     </div>
   </div>;

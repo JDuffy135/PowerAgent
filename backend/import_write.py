@@ -11,7 +11,7 @@ from import_plan import body_draft, check
 from periods import assign_workout
 from source_editor import TABLES, apply_workout, insert_values, record, update_values, values_for
 from source_history import REVISION_KEYS, capture
-from workout_entry import WorkoutEntry, insert_workout, normalize_entries
+from workout_entry import Result, WorkoutEntry, insert_workout, normalize_entries, set_evidence
 
 
 def clock(value):
@@ -24,11 +24,24 @@ def clock(value):
         raise HTTPException(422, "Correct the clock time.")
 
 
+def saved_part(activity):
+    """Leave out positions without any result, as workout entry does. None means nothing remains to save."""
+    noted = bool((activity.get("notes") or "").strip())
+    rows = []
+    for row in activity["sets"]:
+        if row.get("pending_result"):
+            continue
+        value = Result(**result(row, False))
+        if set_evidence(value) or noted and (value.load or value.setting):
+            rows.append(row)
+    return dict(activity, sets=rows) if rows or noted or activity.get("skipped") else None
+
+
 def result(row, grouped):
     load, duration, distance = row["load"], row.get("duration"), row.get("distance")
     value = dict(reps=row.get("reported_reps"), full_reps=row.get("full_reps"),
                  reported_result=row.get("original_result") or None, outcome=row.get("outcome"),
-                 round_number=row.get("round") if grouped else None, notes=row.get("set_note"),
+                 round_number=(row.get("round") or row["position"]) if grouped else None, notes=row.get("set_note"),
                  **{key: row.get(key) for key in ("straps", "belt", "elbow_wraps", "rpe")})
     if load.get("unit") in ("lb", "kg"):
         value["load"] = {k: load.get(k) for k in ("value", "unit", "meaning")}
@@ -86,22 +99,21 @@ class Writer:
         ids = item.get("ids", {})
         members = {}
         entries = []
+        written = []
         for a in e["ready"]:
-            group = a.get("group")
-            if group:
-                members.setdefault(group, []).append(a)
-        for a in e["ready"]:
+            if a["kind"] == "cardio":
+                a["sets"] = [dict(position=1, load={"kind": "unknown"}, duration=a["duration"], distance=a["distance"])]
+            if part := saved_part(a):
+                written.append(part)
+        for a in written:
+            if a.get("group"):
+                members.setdefault(a["group"], []).append(a)
+        for a in written:
             group = a.get("group")
             grouped = len(members.get(group, [])) > 1
             key = self.exercise(a)
             a["saved_identity"] = key
-            sets = []
-            if a["kind"] == "cardio":
-                a["sets"] = [dict(position=1, load={"kind": "unknown"}, duration=a["duration"], distance=a["distance"])]
-            for row in a["sets"]:
-                if row.get("pending_result"):
-                    continue
-                sets.append(dict(id=ids.get(f'{a["id"]}:{row["position"]}'), **result(row, grouped)))
+            sets = [dict(id=ids.get(f'{a["id"]}:{row["position"]}'), **result(row, grouped)) for row in a["sets"]]
             activity = dict(id=ids.get(a["id"]), kind=a["kind"], exercise_id=key, sets=sets,
                             notes=a.get("notes"), skipped=a.get("skipped", False))
             if grouped:
@@ -115,6 +127,7 @@ class Writer:
             ended_at=clock(r.get("end_time")), assignment="assign" if block else "unassign" if r.get("unassigned") else "auto",
             block_id=block, week=r.get("week"), days=r.get("days", []), entries=entries)
         entries, _, _ = normalize_entries(self.account, draft, old)
+        e["written"] = written
         data = dict(entries=entries, explicitly_unassigned=bool(r.get("unassigned")))
         if old:
             session = draft.model_dump()
@@ -158,12 +171,12 @@ class Writer:
                 item.update(target=str(key), base=dict(revision=row["revision"], values=values_for(kind, row)))
                 if kind == "workouts":
                     ids = {}
-                    for a, saved in zip(e["ready"], row["activities"], strict=True):
+                    for a, saved in zip(e["written"], row["activities"], strict=True):
                         ids[a["id"]] = str(saved["id"])
                         if saved["group_id"]:
                             ids["group:" + a["group"]] = str(saved["group_id"])
                         item.setdefault("identities", {})[a["id"]] = a["saved_identity"]
-                        for s, stored in zip([s for s in a["sets"] if not s.get("pending_result")], saved["sets"], strict=True):
+                        for s, stored in zip(a["sets"], saved["sets"], strict=True):
                             ids[f'{a["id"]}:{s["position"]}'] = str(stored["id"])
                     item["ids"] = ids
                     item["membership"] = {k: e["record"].get(k) for k in ("week", "days", "unassigned")}
