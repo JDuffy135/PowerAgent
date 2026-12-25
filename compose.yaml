@@ -49,7 +49,7 @@ services:
 
   api:
     <<: *backend
-    command: uvicorn api:app --host 0.0.0.0 --port 8000 --no-access-log
+    command: uvicorn poweragent.api:app --host 0.0.0.0 --port 8000 --no-access-log
     healthcheck:
       <<: *health
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=4)"]
@@ -57,7 +57,7 @@ services:
   worker:
     <<: *backend
     init: true
-    command: python worker.py
+    command: python -m poweragent.worker
     healthcheck:
       <<: *health
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health', timeout=4)"]

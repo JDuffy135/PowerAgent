@@ -87,7 +87,7 @@ if [[ "$live_models" == 1 ]]; then
 import socket
 import time
 
-from model_runtime import models
+from poweragent.models.runtime import models
 
 try:
     socket.create_connection(("1.1.1.1", 443), timeout=2).close()

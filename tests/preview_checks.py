@@ -104,7 +104,7 @@ def verify_previews(request, sql, cookie):
 
 class PreviewTests(unittest.TestCase):
     def parse(self, text, kind="workouts", **kw):
-        from import_text import parse_text
+        from poweragent.imports.text import parse_text
         out = parse_text(kind, text, **kw)
         counts = out["coverage"]["counts"]
         self.assertEqual(len(out["passages"]) + counts["outside"], sum(counts.values()))

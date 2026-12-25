@@ -19,6 +19,27 @@ The database suite uses a second independent project. It tests upgrades, a real 
 
 Run `npm ci && npm test` in [frontend](frontend/) with Node 22 to build and test authentication, keyboard navigation, draft and filter retention, setup transitions and session isolation in jsdom. The smoke suite exercises the real API and cookies over trusted HTTPS.
 
+## Where the code lives
+
+| Folder | Contents |
+| --- | --- |
+| [backend/poweragent](backend/poweragent/) | The Python package. `api.py` and `worker.py` are the two entry points. |
+| `core` | Database readiness, schema checks and unit conversion |
+| `accounts` | Sign-in, sessions and Profile |
+| `training` | Exercise library, blocks and phases |
+| `records` | Manual workouts, body and nutrition entry, corrections and deletion |
+| `imports` | Text reading, workout parsing, preview, review and saving |
+| `models` | Model providers and account notices |
+| `analytics` | Training calculations and the services behind Trends |
+| [backend/migrations](backend/migrations/) | Append-only SQL files |
+| [frontend/src](frontend/src/) | `main.tsx` starts the app and `shell.tsx` holds navigation. The `account`, `training`, `records`, `imports` and `trends` folders hold the screens. |
+| [frontend/public](frontend/public/) | The HTML page and styles |
+| [frontend/tests](frontend/tests/) | Browser component tests |
+| [tests](tests/) | Python checks used by the scripts |
+| [scripts](scripts/) | Installation, migration, account and test commands |
+
+Import backend modules by their full path, such as `from poweragent.core.units import METRIC`. The container images copy the whole `poweragent` and `src` folders, so a new file needs no Dockerfile change.
+
 ## Keep a development installation
 
 ```sh
@@ -94,7 +115,7 @@ Model status and provider notices are available in the browser. Text preview can
 
 ### Navigation
 
-The [shell](frontend/shell.tsx) opens Upload on the transition from incomplete to complete setup. Returning accounts open Trends when they have a saved workout, nutrition entry, weigh-in or circumference, otherwise Upload. The avatar opens Profile, model status and sign-out. The four Upload types, entry methods and Trends filters preserve your choices while you navigate.
+The [shell](frontend/src/shell.tsx) opens Upload on the transition from incomplete to complete setup. Returning accounts open Trends when they have a saved workout, nutrition entry, weigh-in or circumference, otherwise Upload. The avatar opens Profile, model status and sign-out. The four Upload types, entry methods and Trends filters preserve your choices while you navigate.
 
 **Open chat panel** keeps the current page. **Chat** opens the full-screen view. **Return to panel** brings back the previous page. Escape dismisses the account menu, moves full-screen Chat to the panel or closes the panel. Separate unsent drafts stay in this tab during navigation. Reloading, signing out or session expiry clears them.
 
@@ -168,7 +189,7 @@ Run `PYTHONPATH=backend python3 tests/training_math_checks.py` for the calculati
 
 ### Adding protected services
 
-Use `Depends(signed_in, scope="function")` from [auth](backend/auth.py) and the returned account's database transaction. Use its user ID for all owner predicates. Never derive the owner from a request field. The transaction sets a local PostgreSQL owner for row security on personal tables. Add equivalent policies to each new personal table and keep the owner-qualified foreign keys. Authentication tables are internal to the service. Legacy schema 2 IDs have no credentials and registration cannot claim them.
+Use `Depends(signed_in, scope="function")` from [auth](backend/poweragent/accounts/auth.py) and the returned account's database transaction. Use its user ID for all owner predicates. Never derive the owner from a request field. The transaction sets a local PostgreSQL owner for row security on personal tables. Add equivalent policies to each new personal table and keep the owner-qualified foreign keys. Authentication tables are internal to the service. Legacy schema 2 IDs have no credentials and registration cannot claim them.
 
 Send writes from the same HTTPS origin with the `X-PowerAgent: 1` header. Do not enable cross-origin requests. Never put passwords, sessions or codes in URLs or client storage.
 
@@ -206,6 +227,6 @@ The runner records the verified source version in the migration ledger. All pend
 
 ### Adding a migration
 
-Append the next consecutive `NNN_name.sql` under [backend/migrations](backend/migrations/). Use lowercase letters and underscores. Never edit applied files. Use transaction-safe PostgreSQL statements without transaction control. Grant the application role only the access it needs and update [schema readiness](backend/schema.py) when adding required tables. Exercise a populated upgrade with `scripts/migrate --to N` for the starting version on a separate test installation.
+Append the next consecutive `NNN_name.sql` under [backend/migrations](backend/migrations/). Use lowercase letters and underscores. Never edit applied files. Use transaction-safe PostgreSQL statements without transaction control. Grant the application role only the access it needs and update [schema readiness](backend/poweragent/core/schema.py) when adding required tables. Exercise a populated upgrade with `scripts/migrate --to N` for the starting version on a separate test installation.
 
 Personal foreign keys include the owner. Application code must still scope all reads and writes to the signed-in account. Lock and compare the parent revision before structural edits. After changes read the final revision in the transaction, since each changed child can advance it. Supply original quantities and units, and let generated columns normalize them. Use UUID filenames matching `uploads.private_file` for retained pending uploads.

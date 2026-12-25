@@ -76,7 +76,7 @@ def check_isolation(a, b):
 import json, sys
 from contextlib import contextmanager
 from starlette.requests import Request
-from auth import signed_in
+from poweragent.accounts.auth import signed_in
 
 for cookie, expected in zip(json.load(sys.stdin), [1, 0]):
     request = Request({"type": "http", "headers": [(b"cookie", cookie.encode())]})
@@ -101,8 +101,8 @@ import json, sys
 from contextlib import contextmanager
 from unittest.mock import patch
 from starlette.requests import Request
-from auth import signed_in
-from model_runtime import ModelError, models
+from poweragent.accounts.auth import signed_in
+from poweragent.models.runtime import ModelError, models
 
 cookie, expected = json.load(sys.stdin)
 request = Request({"type": "http", "headers": [(b"cookie", cookie.encode())]})

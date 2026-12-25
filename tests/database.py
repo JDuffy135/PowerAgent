@@ -7,11 +7,11 @@ from pathlib import Path
 from uuid import uuid4
 
 import psycopg
-from readiness import ready
-from auth import scope as set_owner
-from profiles import age_on
-from units import display_quantity
-from workout_entry import proposed_date, time_of_day
+from poweragent.core.readiness import ready
+from poweragent.accounts.auth import scope as set_owner
+from poweragent.accounts.profiles import age_on
+from poweragent.core.units import display_quantity
+from poweragent.records.workout_entry import proposed_date, time_of_day
 
 assert proposed_date(datetime(2026, 1, 1, 3, 59)) == calendar_date(2025, 12, 31)
 assert proposed_date(datetime(2026, 1, 1, 4, 0)) == calendar_date(2026, 1, 1)

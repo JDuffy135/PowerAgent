@@ -10,7 +10,7 @@ from itertools import count
 import random
 import unittest
 
-import training_math as tm
+from poweragent.analytics import training_math as tm
 
 getcontext().prec = 40
 ids = count(1)

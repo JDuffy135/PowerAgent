@@ -37,9 +37,9 @@ trap cleanup EXIT
 docker compose build api
 docker compose up -d --wait db
 api=(docker compose run --rm -T --no-deps api)
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 scripts/migrate --to 1
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 
 # A late DDL collision must roll back preceding changes and the ledger.
 sql "CREATE VIEW profiles AS SELECT 1 AS collision"
@@ -73,12 +73,12 @@ sql "UPDATE workouts SET description='revised'"
 refuse 'differs from the source' "${verify[@]}"
 dump
 scripts/migrate --to 2 "${verify[@]}"
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
 grep -F 'requires --verified-copy' "$tmp/output"
 dump
 scripts/migrate --to 3 "${verify[@]}"
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 sql "INSERT INTO profiles(user_id, height, height_unit, display_units, import_weight_unit)
          SELECT user_id, 180, 'cm', 'imperial', 'kg' FROM accounts;
      INSERT INTO weigh_ins(user_id,logged_on,weight,unit)
@@ -88,7 +88,7 @@ grep -F 'requires --verified-copy' "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 3 ]]
 dump
 scripts/migrate --to 4 "${verify[@]}"
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 lift=00000000-0000-4000-8000-000000000456
 sql "INSERT INTO exercises(id,user_id,name,starter_key)
          SELECT '$lift',user_id,'Renamed bench','bench' FROM accounts;
@@ -99,7 +99,7 @@ grep -F 'requires --verified-copy' "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 4 ]]
 dump
 scripts/migrate --to 5 "${verify[@]}"
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 sql "INSERT INTO blocks(user_id,name,starts_on) SELECT user_id,'Synthetic block',current_date FROM accounts;
      UPDATE workouts SET block_id=(SELECT id FROM blocks), week=3;
      INSERT INTO program_days SELECT user_id,id,week,4 FROM workouts;
@@ -109,7 +109,7 @@ grep -F 'requires --verified-copy' "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 5 ]]
 dump
 scripts/migrate --to 6 "${verify[@]}"
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 sql "INSERT INTO activities(user_id,workout_id,exercise_id,position)
          SELECT w.user_id,w.id,'$lift',1 FROM workouts w;
      INSERT INTO activity_sets(user_id,workout_id,activity_id,position,reported_reps,full_reps,resistance,load,load_unit,load_meaning)
@@ -119,7 +119,7 @@ grep -F 'requires --verified-copy' "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 6 ]]
 dump
 scripts/migrate --to 7 "${verify[@]}"
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 sql "INSERT INTO nutrition(user_id,logged_on,protein_g,carbohydrate_g,fat_g)
          SELECT user_id,current_date,150,250,0 FROM accounts;
      INSERT INTO circumferences(user_id,logged_on,site,side,measurement,unit)
@@ -129,13 +129,13 @@ grep -F 'requires --verified-copy' "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 7 ]]
 dump
 scripts/migrate --to 8 "${verify[@]}"
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
 grep -F 'requires --verified-copy' "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 8 ]]
 dump
 scripts/migrate --to 9 "${verify[@]}"
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
 grep -F 'requires --verified-copy' "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 9 ]]
@@ -177,6 +177,6 @@ scripts/migrate
 [[ $(sql "SELECT private_file FROM uploads") == "$key" ]]
 "${api[@]}" python < tests/database.py
 sql "UPDATE schema_migrations SET checksum='changed' WHERE name LIKE '001%'"
-"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
 if scripts/migrate; then exit 1; fi
 echo "Upgrade, restore verification, rollback and drift checks passed"

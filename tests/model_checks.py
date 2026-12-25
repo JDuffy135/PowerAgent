@@ -7,7 +7,7 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 
-from model_runtime import ModelError, ModelRuntime
+from poweragent.models.runtime import ModelError, ModelRuntime
 
 
 class LocalRuntimeChecks(unittest.TestCase):
@@ -115,7 +115,7 @@ class LocalRuntimeChecks(unittest.TestCase):
                 "ANALYST_PROVIDER": "openai", "ANALYST_MODEL": "hosted-analyst",
                 "OPENAI_API_KEY_FILE": key,
             })
-            with patch("model_runtime.request_json", side_effect=ModelError("credentials_rejected")) as send:
+            with patch("poweragent.models.runtime.request_json", side_effect=ModelError("credentials_rejected")) as send:
                 with self.assertLogs("poweragent.models") as log:
                     status = runtime.status()
             connection, path, payload, headers = send.call_args.args

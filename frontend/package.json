@@ -3,8 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "build": "tsc --noEmit && esbuild main.tsx --bundle --minify --outfile=dist/app.js",
-    "test": "npm run build && node --test *.test.mjs"
+    "build": "tsc --noEmit && esbuild src/main.tsx --bundle --minify --outfile=dist/app.js",
+    "test": "npm run build && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "react": "19.3.1",

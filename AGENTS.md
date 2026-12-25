@@ -10,6 +10,7 @@
 ## During implementation
 
 - Mark the assigned phase in progress. Build and test it in small steps. Keep working within that phase if it takes more than one session.
+- Follow the code layout in [Where the code lives](README.md#where-the-code-lives). Put new files in the matching folder, and update that table when folders change.
 - Use disposable data and synthetic fixtures for routine tests. Keep private logs, personal excerpts, and credentials out of shared fixtures, reports, and handoffs. Follow the [deployment and privacy rules](docs/05-running-and-validating-the-application/Deployment-and-Privacy.md), including the verified manual copy before migrating existing user data.
 - Keep design documents current. When an approved decision changes behavior, update every affected specification, its acceptance checks, and the index together. Distinguish proposals from decisions. Record implementation choices that later agents will need in STATUS.
 
