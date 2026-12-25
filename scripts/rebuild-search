@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Rebuild the meaning index from saved notes. No saved record changes.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+docker compose exec -T worker python -m poweragent.search.index

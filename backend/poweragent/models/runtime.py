@@ -208,12 +208,12 @@ class ModelRuntime:
                 raise ModelError("invalid_response")
             return message["content"]
 
-    def embed(self, texts):
+    def embed(self, texts, timeout=None):
         choice = self.choices["embedding"]
         with diagnostic("embed", "embedding", choice):
             self._check_choice(choice)
             address = self._local_model(choice, "embedding")
-            result = request_json(HTTPConnection(*address, timeout=self.timeout), "/api/embed",
+            result = request_json(HTTPConnection(*address, timeout=timeout or self.timeout), "/api/embed",
                                   {"model": choice.model, "input": texts, "truncate": False})
             vectors = result.get("embeddings")
             if not isinstance(vectors, list) or len(vectors) != len(texts) or not vectors:

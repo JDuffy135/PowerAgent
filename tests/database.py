@@ -143,6 +143,22 @@ reject("INSERT INTO workout_sources VALUES (%s,%s,%s)", b, other, source)
 scope(a)
 db.execute("INSERT INTO workout_sources VALUES (%s,%s,%s)", (a, w, source))
 
+# Search reads notes with the caller's row security. Its index follows the source.
+notes = "SELECT count(*) FROM search_notes WHERE note_id=%s AND field='notes'"
+passage = """INSERT INTO search_passages(user_id,note_id,field,digest,method,starts,ends,embedding,workout_id,activity_id)
+             VALUES (%s,%s,'notes',md5('x')::uuid,'synthetic',0,1,'[1,0]',%s,%s)"""
+db.execute("UPDATE activities SET notes='synthetic cue' WHERE id=%s", (x,))
+assert one(notes, x) == 1 and one(notes, y) == 0
+db.execute(passage, (a, x, w, x))
+reject(passage, a, y, w, x)
+reject(passage, a, foreign, w, None)
+reject("UPDATE search_passages SET starts=0", error=psycopg.errors.InsufficientPrivilege)
+scope(b)
+assert one(notes, x) == 0 and one("SELECT count(*) FROM search_passages") == 0
+reject(passage, a, w, w, None, error=psycopg.errors.InsufficientPrivilege)
+reject(passage, b, w, w, None)
+scope(a)
+
 revision = "SELECT revision FROM workouts WHERE id=%s"
 before = one(revision, w)
 s = insert("activity_sets", user_id=a, workout_id=w, activity_id=x, group_id=group,
@@ -210,6 +226,7 @@ db.execute("UPDATE nutrition SET supplied_kcal=2000, fat_g=0 WHERE id=%s", (meal
 assert one("SELECT estimated_kcal FROM nutrition WHERE id=%s", meal) is None
 db.execute("DELETE FROM workouts WHERE id=%s", (w,))
 assert one("SELECT count(*) FROM activity_sets WHERE workout_id=%s", w) == 0
+assert one("SELECT count(*) FROM search_passages") == 0
 assert one("SELECT count(*) FROM workouts WHERE id=%s", continued) == 1
 db.rollback()
 db.close()

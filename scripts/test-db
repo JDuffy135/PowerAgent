@@ -145,7 +145,17 @@ if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
 grep -F "requires --verified-copy" "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 10 ]]
 dump
+scripts/migrate --to 11 "${verify[@]}"
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
+sql "UPDATE activities SET notes='synthetic cue'; UPDATE blocks SET goal='synthetic goal'"
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F "requires --verified-copy" "$tmp/output"
+[[ $(sql "SELECT count(*) FROM schema_migrations") == 11 ]]
+dump
 scripts/migrate "${verify[@]}"
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '012%'") == 11 ]]
+[[ $(sql "SELECT string_agg(kind || ':' || field, ',' ORDER BY kind,field) FROM search_notes") == blocks:goal,blocks:name,workouts:description,workouts:notes ]]
+[[ $(sql "SELECT count(*) FROM search_passages") == 0 ]]
 [[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '011%'") == 10 ]]
 [[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '010%'") == 9 ]]
 [[ $(sql "SELECT selection FROM model_configuration") == '{}' ]]

@@ -157,7 +157,7 @@ For example, deleting the only chat where the lifter chose to try pushdowns remo
 
 ## Local retrieval and privacy
 
-Keep the complete workflow usable locally. A proposed implementation uses the existing SQL database for records and keyword search, with locally generated text embeddings for semantic matches. Store each searchable passage with its account, source ID, revision, and location in the source. These indexes can be rebuilt from eligible sources. They have no authority to change saved history.
+Keep the complete workflow usable locally. Use the existing SQL database for records and keyword search, with locally generated text embeddings for semantic matches. Store each embedded passage with its account, source ID, exact text version, and location in the source. Keep the text itself only in the source, and return the current source revision with each result. The index can be rebuilt from eligible sources. It has no authority to change saved history.
 
 Update affected passages after a save, edit, approval, or deletion. Check current ownership, revision, and availability before using a match, even while an index update is pending. Rebuilding search must respect corrections and forgotten items. If semantic search is unavailable, retain exact lookups, keyword search, and calculations. Disclose reduced coverage for meaning-based questions and allow retry. Never switch to a hosted model automatically.
 

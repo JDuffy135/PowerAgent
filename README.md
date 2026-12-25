@@ -1,6 +1,6 @@
 # PowerAgent development
 
-The development stack supports manual entry, local models, text previews, account-scoped import review and saving, and analytics services. Use synthetic data for development checks.
+The development stack supports manual entry, local models, text previews, account-scoped import review and saving, analytics services, and local search over training notes. Use synthetic data for development checks.
 
 ## Quick check
 
@@ -31,6 +31,7 @@ Run `npm ci && npm test` in [frontend](frontend/) with Node 22 to build and test
 | `imports` | Text reading, workout parsing, preview, review and saving |
 | `models` | Model providers and account notices |
 | `analytics` | Training calculations and the services behind Trends |
+| `search` | Keyword and meaning search, setup recall and the background index |
 | [backend/migrations](backend/migrations/) | Append-only SQL files |
 | [frontend/src](frontend/src/) | `main.tsx` starts the app and `shell.tsx` holds navigation. The `account`, `training`, `records`, `imports` and `trends` folders hold the screens. |
 | [frontend/public](frontend/public/) | The HTML page and styles |
@@ -186,6 +187,21 @@ Signed-in GET requests under `/api/analytics` calculate from accepted history an
 Filters include `straps`, `belt`, `elbow_wraps`, `role`, `muscle`, `purpose` and `min_rpe`. Results name the contributing set IDs, group every exclusion by reason, and link each workout to its editable source. Add `include_sets=true` to `training`, `support` or `compare` for the full set evidence.
 
 Run `PYTHONPATH=backend python3 tests/training_math_checks.py` for the calculation checks. They need no database or containers. `scripts/smoke` exercises the services over HTTPS.
+
+### Search services
+
+Signed-in POST requests search saved training notes without calling a chat model. The search text travels in the request body, not the URL. There is no search screen yet. Phase 17 adds it to Chat.
+
+| Path | Returns |
+| --- | --- |
+| `/api/search` | Notes that match a `query` by wording or meaning, each with its excerpt, date, exercise, sets, session and source link |
+| `/api/search/recall` | The latest performance of one `exercise_id` and the latest note about its setup, which can come from different sessions |
+
+Put exact wording in quotation marks. Narrow a search with `first`, `last`, `exercise_id`, `block_id`, `phase_id`, `kinds`, `straps`, `belt` and `elbow_wraps`, and page with `limit` and `offset`. Each result says whether its words were `mentioned`, `denied` or `mixed`, or whether it is only `related` in meaning. `coverage` reports how many notes were searched and whether meaning search was complete.
+
+The worker reads new and edited notes every few seconds and stores local embeddings from `EMBEDDING_MODEL`. Search reads the notes themselves, so corrections and deletions apply at once. When Ollama is unavailable, words, quotes, exercise names and recall keep working, and the worker catches up within about a minute of its return. Changing `EMBEDDING_MODEL` and restarting replaces the index automatically. Run `scripts/rebuild-search` to rebuild it by hand, including after pulling a new version of a model under the same name. Indexing one year of notes took about two and a half minutes on six VM cores.
+
+Run `PYTHONPATH=backend python3 tests/search_text_checks.py` for the wording rules. `scripts/smoke` exercises the services with a synthetic embedding server, or with the real model when `POWERAGENT_CHECK_MODELS=1`.
 
 ### Adding protected services
 

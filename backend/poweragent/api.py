@@ -16,6 +16,7 @@ from poweragent.records.source_editor import router as source_editor_router
 from poweragent.imports.preview import router as import_router
 from poweragent.imports.review import router as review_router
 from poweragent.analytics.services import router as analytics_router
+from poweragent.search.services import router as search_router
 from poweragent.models.notices import publish
 from poweragent.models.runtime import models
 from poweragent.core.readiness import connect, ready
@@ -46,6 +47,7 @@ app.include_router(source_editor_router)
 app.include_router(import_router)
 app.include_router(review_router)
 app.include_router(analytics_router)
+app.include_router(search_router)
 
 
 @app.middleware("http")
@@ -78,6 +80,8 @@ async def invalid_input(request, error):
         return JSONResponse({"detail": "Check the dates, assignments, and program labels."}, 422)
     if request.url.path.startswith("/api/analytics"):
         return JSONResponse({"detail": "Check the dates, measures, and filters."}, 422)
+    if request.url.path.startswith("/api/search"):
+        return JSONResponse({"detail": "Check the search text, dates, and filters."}, 422)
     return JSONResponse({"detail": "Check your input and try again."}, 422)
 
 
