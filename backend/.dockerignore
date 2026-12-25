@@ -14,3 +14,11 @@
 !body_entry.py
 !source_editor.py
 !source_history.py
+!model_runtime.py
+!model_notices.py
+!import_preview.py
+!import_text.py
+!workout_import.py
+!import_plan.py
+!import_review.py
+!import_write.py

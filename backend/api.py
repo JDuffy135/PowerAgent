@@ -1,3 +1,6 @@
+from contextlib import asynccontextmanager
+import logging
+
 import psycopg
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -10,9 +13,28 @@ from periods import router as period_router
 from workout_entry import router as workout_router
 from body_entry import router as body_entry_router
 from source_editor import router as source_editor_router
-from readiness import ready
+from import_preview import router as import_router
+from import_review import router as review_router
+from model_notices import publish
+from model_runtime import models
+from readiness import connect, ready
 
-app = FastAPI(openapi_url=None)
+logging.getLogger("poweragent.models").setLevel(logging.INFO)
+logging.getLogger("poweragent.models").addHandler(logging.StreamHandler())
+
+
+@asynccontextmanager
+async def lifespan(app):
+    try:
+        with connect() as db:
+            publish(db, models.disclosure())
+    except (OSError, psycopg.Error):
+        # The health endpoint reports storage readiness. Signup and session retry publication.
+        pass
+    yield
+
+
+app = FastAPI(openapi_url=None, lifespan=lifespan)
 app.include_router(router)
 app.include_router(profile_router)
 app.include_router(exercise_router)
@@ -20,6 +42,8 @@ app.include_router(period_router)
 app.include_router(workout_router)
 app.include_router(body_entry_router)
 app.include_router(source_editor_router)
+app.include_router(import_router)
+app.include_router(review_router)
 
 
 @app.middleware("http")

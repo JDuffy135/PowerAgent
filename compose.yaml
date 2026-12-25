@@ -5,6 +5,12 @@ x-backend: &backend
   environment:
     OPERATOR_MODE: ${OPERATOR_MODE:-local}
     ANALYST_MODE: ${ANALYST_MODE:-local}
+    OPERATOR_PROVIDER: ${OPERATOR_PROVIDER-}
+    ANALYST_PROVIDER: ${ANALYST_PROVIDER-}
+    OPERATOR_MODEL: ${OPERATOR_MODEL-}
+    ANALYST_MODEL: ${ANALYST_MODEL-}
+    EMBEDDING_MODEL: ${EMBEDDING_MODEL-}
+    OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
     PGHOST: ${PGHOST:-db}
     PGPORT: ${PGPORT:-5432}
     PGUSER: poweragent
@@ -16,7 +22,7 @@ x-backend: &backend
   volumes:
     - uploads:/private/uploads
     - /etc/localtime:/etc/localtime:ro
-  networks: [private]
+  networks: [private, models]
 
 x-health: &health
   interval: 5s
@@ -56,8 +62,21 @@ services:
       <<: *health
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health', timeout=4)"]
 
+  ollama:
+    profiles: [models]
+    image: ollama/ollama:0.31.1@sha256:f1a705f2bd113fb8d15f85f7c217f0dc5f6bebda6b0cc42b82c3ad165ffcb9dc
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_DEBUG_LOG_REQUESTS: "0"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - model_files:/root/.ollama
+    networks: [models]
+
 networks:
   private:
+    internal: true
+  models:
     internal: true
 
 volumes:
@@ -67,6 +86,7 @@ volumes:
   certificates:
     external: true
     name: ${COMPOSE_PROJECT_NAME}_certificates
+  model_files:
 
 secrets:
   app_password:

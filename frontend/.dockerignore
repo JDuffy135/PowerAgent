@@ -13,3 +13,6 @@
 !body-entry.tsx
 !source-editor.tsx
 !source-values.tsx
+!model-status.tsx
+!import-preview.tsx
+!import-review.tsx

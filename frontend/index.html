@@ -54,6 +54,24 @@
       .surface { min-width: 0; background: #16242a; border: 1px solid #35484f;
         border-radius: 1rem; padding: clamp(1rem, 3vw, 2rem); }
       .surface p { font-size: 1rem; margin: 1rem 0; }
+      .shell > .model-status { max-width: 62rem; margin: 1rem auto; width: 90%; }
+      .model-choices { padding-left: 1.3rem; }
+      .model-choices li + li { margin-top: .35rem; }
+      .import-preview fieldset { min-width: 0; padding: 0; border: 0; }
+      .import-report pre, .import-report blockquote { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .import-report .question, .import-report article { border-top: 1px solid #45606a; margin: 1rem 0; }
+      .import-report .choices { margin: 1rem 0; flex-wrap: wrap; }
+      .import-report select, .import-report textarea { max-width: 100%; }
+      .import-report dl > div { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; padding: .25rem 0; border-bottom: 1px solid #35484f; }
+      .import-report dd { margin: 0; overflow-wrap: anywhere; }
+      .import-report dt { color: #a9c8d1; }
+      .import-report label { display: block; margin: .75rem 0; }
+      .import-report input[type=checkbox] { width: auto; }
+      .import-preview form { margin: 1rem 0; }
+      .import-preview button + button { margin-left: .6rem; }
+      .import-report details { margin: .75rem 0; }
+      .import-report details > details { margin-left: .75rem; }
+      .import-report blockquote { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem 0 .5rem 1rem; }
       .page > div > .choices, .filters { margin-bottom: 1.5rem; }
       .filters label { flex: 1 1 12rem; margin: 0; }
       .choices button, .chat-actions button, .page-title button { border: 1px solid #63787f; }

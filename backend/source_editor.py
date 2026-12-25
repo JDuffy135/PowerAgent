@@ -109,7 +109,12 @@ def history(account, kind, key):
     return items
 
 
-def excerpts(account, key):
+def excerpts(account, key, kind="workouts"):
+    if kind != "workouts":
+        return rows(account, f"""
+            SELECT id,excerpt,original_date FROM source_occurrences
+            WHERE user_id=%s AND {REVISION_KEYS[kind]}=%s ORDER BY id
+        """, (key,))
     return rows(account, """
         SELECT s.id,s.excerpt,s.original_date FROM workout_sources w JOIN source_occurrences s
         ON (s.user_id,s.id)=(w.user_id,w.occurrence_id)
@@ -123,7 +128,7 @@ def source_list(kind: Kind, account: Owner, expected: ExpectedAccount,
                 offset: Annotated[int, Query(ge=0)] = 0):
     permitted(account, expected)
     label = {
-        "workouts": "coalesce(nullif(description,''),'Workout')",
+        "workouts": "concat(CASE WHEN approximate_date THEN 'Approximate date · ' END, coalesce(nullif(description,''),'Workout'))",
         "bodyweight": "weight || ' ' || unit",
         "measurements": "site || ' · ' || measurement || ' ' || unit || coalesce(' · ' || side,'')",
         "nutrition": "coalesce(supplied_kcal,estimated_kcal) || ' kcal' || CASE WHEN supplied_kcal IS NULL THEN ' · Estimated' ELSE '' END",
@@ -148,7 +153,7 @@ def source_detail(kind: Kind, key: UUID, account: Owner, expected: ExpectedAccou
     return encode({
         "id": key, "kind": kind, "revision": row["revision"], "values": value,
         "original": old[0]["snapshot"] if old else value, "history": old,
-        "source": excerpts(account, key) if kind == "workouts" else [],
+        "source": excerpts(account, key, kind), "date_precision": row.get("date_precision"),
         "activities": [{"id": item["id"], "name": item["name"]} for item in row.get("activities", [])],
         "original_logged_on": row.get("original_logged_on"), "estimated_kcal": row.get("estimated_kcal"),
     })
@@ -315,7 +320,7 @@ def prepare(account, kind, key, change, today):
         ordering = deletion_order(account, row, change.latest) if kind == "bodyweight" else []
         return row, {"ready": all(item["latest"] for item in ordering), "before": before, "revision": row["revision"],
                      "action": "delete", "ordering": ordering,
-                     "source": excerpts(account, key) if kind == "workouts" else []}
+                     "source": excerpts(account, key, kind)}
     values = values_for(kind, row)
     if change.action == "restore":
         values = restored_values(account, kind, key, change.restore, values)
@@ -451,6 +456,12 @@ def delete_source(account, kind, key, original, sources):
     db, owner = account.db, account.user_id
     comparable = [{"excerpt": item["excerpt"], "original_date": item["original_date"]} for item in sources]
     comparable.append(without_ids(original))
+    db.execute(f"""
+        INSERT INTO deleted_source_markers
+        SELECT user_id,%s,fingerprint FROM source_occurrences
+        WHERE user_id=%s AND {REVISION_KEYS[kind]}=%s AND fingerprint IS NOT NULL
+        ON CONFLICT DO NOTHING
+    """, (kind, owner, key))
     for evidence in comparable:
         db.execute("INSERT INTO deleted_source_markers VALUES (%s,%s,%s) ON CONFLICT DO NOTHING",
                    (owner, kind, fingerprint_source(account, kind, evidence)))

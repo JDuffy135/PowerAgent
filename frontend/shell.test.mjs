@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { within } from "@testing-library/dom";
+import { within, waitFor } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { JSDOM } from "jsdom";
 
@@ -19,11 +19,13 @@ const profile = {
   squat: null, deadlift: null, competition_lifts: [], current_weight: null, weight_ambiguous: false,
 };
 
-async function render(t, initial, profileWrite, exerciseRequest, periodRequest, workoutRequest, bodyRequest, sourceRequest) {
+async function render(t, initial, profileWrite, exerciseRequest, periodRequest, workoutRequest, bodyRequest, sourceRequest,
+  modelRequest, importRequest) {
   const { window } = new JSDOM(readFileSync("index.html"), {
     url: "https://localhost/", runScripts: "outside-only", pretendToBeVisual: true,
   });
   t.after(() => window.close());
+  window.TextDecoder = TextDecoder;
   const doc = window.document;
   const ui = within(doc.body);
   const user = userEvent.setup({ document: doc });
@@ -38,6 +40,8 @@ async function render(t, initial, profileWrite, exerciseRequest, periodRequest, 
     sites: [{ name: "Upper arms", bilateral: true }] };
   window.fetch = async (url, options) => {
     requests.push(url);
+    if (url === "/api/imports" && !importRequest) return Response.json([]);
+    if (url.startsWith("/api/imports")) return importRequest(url, options);
     if (url === "/api/profile") return Response.json({ ...profile, setup_complete: session.setupComplete });
     if (url === "/api/profile/preview") return Response.json({});
     if (url === "/api/profile/setup") return profileWrite(options, next => { session = next; });
@@ -47,6 +51,7 @@ async function render(t, initial, profileWrite, exerciseRequest, periodRequest, 
     if (url === "/api/body-entry/form") return Response.json(bodyOptions);
     if (url.startsWith("/api/body-entry/")) return bodyRequest(url.split("/").at(-1), JSON.parse(options.body));
     if (url.startsWith("/api/sources")) return sourceRequest(url, options);
+    if (url.startsWith("/api/auth/models/")) return modelRequest(url, options, next => { session = next; });
     if (url === "/api/auth/logout") {
       session = null;
       return Response.json({ ok: true });
@@ -70,6 +75,41 @@ async function render(t, initial, profileWrite, exerciseRequest, periodRequest, 
     },
   };
 }
+
+test("an active account sees and dismisses a hosted change while manual navigation stays available", async t => {
+  const analyst = { mode: "hosted", provider: "openai", model: "synthetic-analyst" };
+  const status = {
+    operator: { mode: "local", provider: "ollama", model: "synthetic-operator", status: "unavailable" },
+    analyst: { ...analyst, status: "credentials_missing" },
+    embedding: { mode: "local", provider: "ollama", model: "synthetic-embedding", status: "unavailable" },
+  };
+  const app = await render(t, alpha, undefined, undefined, undefined, undefined, undefined, undefined,
+    (url, options, setSession) => {
+      assert.equal(options.headers["X-PowerAgent-Account"], "alpha");
+      if (url.endsWith("/status")) return Response.json(status);
+      assert.equal(url, "/api/auth/models/notices/new-config/dismiss");
+      assert.equal(options.headers["X-PowerAgent"], "1");
+      setSession(alpha);
+      return Response.json({ ok: true });
+    });
+  await app.heading("Trends");
+  assert.ok(!app.ui.queryByRole("heading", { name: "Model configuration changed" }));
+  app.refresh({ ...alpha, modelNotices: [{ id: "new-config", roles: { analyst } }] });
+  await app.heading("Model configuration changed");
+  await app.user.click(app.button("View model status"));
+  await app.heading("Model status");
+  await app.ui.findByText(/synthetic-operator · Provider unavailable/);
+  await app.ui.findByText(/synthetic-analyst · Provider credentials missing/);
+  await app.user.click(app.button("Upload"));
+  await app.heading("Upload");
+  assert.ok(app.button("New workout"));
+  await app.user.click(app.button("Dismiss notice"));
+  await waitFor(() => assert.ok(!app.ui.queryByRole("heading", { name: "Model configuration changed" })), { container: app.doc });
+  app.refresh(beta, true);
+  await app.ui.findByText("B", { selector: "button" });
+  assert.ok(!app.ui.queryByRole("heading", { name: "Model status" }));
+  assert.ok(!app.ui.queryByRole("heading", { name: "Model configuration changed" }));
+});
 
 test("setup completion opens Upload once, returning history opens Trends", async t => {
   const weighed = { ...alpha, recordTypes: ["bodyweight"] };
@@ -95,14 +135,14 @@ test("setup completion opens Upload once, returning history opens Trends", async
   await user.selectOptions(ui.getByLabelText("Preferred units"), "imperial");
   assert.equal(ui.getByLabelText("Weigh-in date").value, "2026-12-23");
   await user.click(ui.getByText("Performance-enhancing drug history", { selector: "summary" }));
-  assert.equal(ui.queryByLabelText("Drugs currently taken"), null);
+  assert.ok(!ui.queryByLabelText("Drugs currently taken"));
   await user.selectOptions(ui.getByLabelText("Currently on cycle?"), "true");
   await user.type(ui.getByLabelText("Drugs currently taken"), "Synthetic current");
   await user.selectOptions(ui.getByLabelText("Currently on cycle?"), "");
-  assert.equal(ui.queryByLabelText("Drugs currently taken"), null);
+  assert.ok(!ui.queryByLabelText("Drugs currently taken"));
   await user.click(ui.getByText("Body proportions", { selector: "summary" }));
   const femur = within(ui.getByRole("group", { name: "Femur length" }));
-  assert.equal(femur.queryByLabelText("Self-reported category"), null);
+  assert.ok(!femur.queryByLabelText("Self-reported category"));
   await user.click(femur.getByRole("checkbox"));
   await user.selectOptions(femur.getByLabelText("Self-reported category"), "short");
   await user.click(ui.getByText("Competition preferences", { selector: "summary" }));
@@ -137,7 +177,7 @@ test("keyboard navigation, filters, Upload selections and independent Chat draft
   const { user, doc, heading, button, ui, requests } = await render(t, alpha);
   await heading("Trends");
   await user.tab();
-  assert.equal(doc.activeElement, button("Upload"));
+  assert.ok(doc.activeElement === button("Upload"));
   await user.keyboard("{Enter}");
   await heading("Upload");
   await delay(25);
@@ -164,15 +204,15 @@ test("keyboard navigation, filters, Upload selections and independent Chat draft
   await user.click(button("Profile"));
   assert.ok(ui.getByText("Signed in as alpha"));
   await user.keyboard("{Escape}");
-  assert.equal(doc.activeElement, button("Profile"));
+  assert.ok(doc.activeElement === button("Profile"));
   await user.keyboard("{Enter}{Tab}{Enter}");
   await heading("Profile");
   await user.keyboard("{Escape}");
   await delay(30);
-  assert.equal(doc.activeElement, button("Open chat panel"));
+  assert.ok(doc.activeElement === button("Open chat panel"));
   await user.keyboard("{Enter}");
   assert.equal(ui.getByLabelText("Draft question").value, "First draft");
-  assert.ok(requests.every(url => ["/api/auth/session", "/api/profile", "/api/body-entry/form"].includes(url)));
+  assert.ok(requests.every(url => ["/api/auth/session", "/api/profile", "/api/body-entry/form", "/api/imports"].includes(url)));
 });
 
 test("loading, failure, retry and empty history stay distinct", async t => {
@@ -201,7 +241,7 @@ test("session change clears private state and rejects a late response", async t 
   await user.type(ui.getByLabelText("Draft question"), "Private draft");
   refresh(new Response(null, { status: 503 }));
   await heading("Connection lost");
-  assert.equal(ui.queryByRole("textbox"), null);
+  assert.ok(!ui.queryByRole("textbox"));
   refresh(alpha);
   await heading("Chat");
   assert.equal(ui.getByLabelText("Draft question").value, "Private draft");
@@ -227,7 +267,7 @@ test("session change clears private state and rejects a late response", async t 
   await user.type(ui.getByLabelText("Draft question"), "Another draft");
   refresh(null);
   await heading("Sign in");
-  assert.equal(window.document.querySelector("textarea"), null);
+  assert.ok(!window.document.querySelector("textarea"));
   assert.equal(window.localStorage.length + window.sessionStorage.length, 0);
 });
 
@@ -269,7 +309,7 @@ test("exercise library shows grip identities and confirms a dated switch with an
   await user.clear(search);
   await user.type(search, "high row");
   assert.ok(button(/T-bar row.*High/));
-  assert.equal(ui.queryByRole("button", { name: /45-degree/ }), null);
+  assert.ok(!ui.queryByRole("button", { name: /45-degree/ }));
   await user.click(button("Manage competition preferences"));
   await user.selectOptions(ui.getByLabelText("Preference to switch"), "deadlift");
   await user.selectOptions(ui.getByLabelText("Incoming competition exercise"), "conventional");
@@ -682,4 +722,83 @@ test("the saved-workout editor hydrates a group and submits surviving exercise a
   assert.deepEqual(submitted[0].days, [4, 5]);
   assert.deepEqual(submitted[0].entries[0].members.map(member => [member.id, member.sets[0].id, member.sets[0].reps]),
     [["member-1", "set-1", "11"], ["member-0", "set-0", "10"]]);
+});
+
+test("text preview rejects a short read and shows reconciled coverage for the selected type", async t => {
+  const calls = [];
+  const app = await render(t, beta, ...Array(7), (url, options) => {
+    if (url === "/api/imports") return Response.json([]);
+    calls.push(JSON.parse(options.body));
+    return Response.json({ records: [], questions: [], passages: [
+      { id: "1.1", line: 1, column: 1, excerpt: "Synthetic fragment", disposition: "unrecognized" }],
+      coverage: { lines: 1, passages: 1, counts: { unrecognized: 1, outside: 0 } } });
+  });
+  const { user, ui, button, window } = app;
+  await app.heading("Upload");
+  await user.click(button("Import text file"));
+  const file = new window.File(["Synthetic fragment"], "sample.txt", { type: "text/plain" });
+  file.arrayBuffer = async () => new ArrayBuffer(1);
+  await user.upload(ui.getByLabelText("Text file"), file);
+  await user.click(button("Preview text file"));
+  await ui.findByText(/Incomplete coverage/);
+  assert.equal(calls.length, 0);
+  file.arrayBuffer = async () => new TextEncoder().encode("Synthetic fragment").buffer;
+  await user.click(button("Preview text file"));
+  await ui.findByText(/Coverage report/);
+  assert.equal(calls[0].kind, "workouts");
+  assert.ok(ui.getByText("Unrecognized · 1"));
+  assert.ok(ui.getByText("Synthetic fragment"));
+});
+
+test("an import resumes without the file, saves from the summary and recovers a lost response", async t => {
+  let review = {
+    id: "upload-id", kind: "workouts", revision: 1, token: "first", position: 0,
+    records: [], questions: [], moves: [], summary: false, review_units: true, library: [], blocks: [],
+    passages: [], coverage: { counts: {}, lines: 0, passages: 0 },
+    totals: { new: 2, update: 0, omitted: 0, unchanged: 0, withheld: 0, unresolved: 0 },
+  };
+  let writes = 0;
+  const app = await render(t, beta, ...Array(7), (url, options) => {
+    if (url === "/api/imports") return Response.json([
+      { kind: "workouts", id: review.id, started: "2024-01-01", saved: !!review.receipt },
+    ]);
+    assert.equal(options.headers["X-PowerAgent-Account"], "beta");
+    if (url.endsWith("/preview")) {
+      assert.equal(JSON.parse(options.body).stage, true);
+      return Response.json(review);
+    }
+    assert.equal(url, "/api/imports/upload-id");
+    if (options.body) {
+      const command = JSON.parse(options.body);
+      assert.equal(command.revision, review.revision);
+      if (command.action === "save") {
+        assert.ok(review.summary);
+        writes++;
+        review = { ...review, receipt: { totals: review.totals }, summary: false, revision: 3 };
+        throw Error("Synthetic interrupted acknowledgement");
+      }
+      assert.equal(command.decisions[0].action, "summary");
+      review = { ...review, revision: 2, token: "second", summary: true };
+    }
+    return Response.json(review);
+  });
+  const { user, ui, button, window } = app;
+  await app.heading("Upload");
+  await user.click(button("Import text file"));
+  const file = new window.File(["test"], "trial.txt", { type: "text/plain" });
+  file.arrayBuffer = async () => new TextEncoder().encode("test").buffer;
+  await user.upload(ui.getByLabelText("Text file"), file);
+  await user.click(button("Preview text file"));
+  await app.heading("Review import");
+  await user.click(button("Review summary"));
+  await app.heading("Import summary");
+  await user.click(button("Pause import"));
+  await user.click(await ui.findByRole("button", { name: /Workouts · .*upload/ }));
+  await app.heading("Import summary");
+  assert.ok(!ui.queryByText("trial.txt"));
+  assert.equal(writes, 0);
+  await user.click(button("Save import"));
+  await app.heading("Import saved");
+  assert.equal(writes, 1);
+  assert.ok(!ui.queryByRole("button", { name: "Save import" }));
 });

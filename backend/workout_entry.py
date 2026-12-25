@@ -410,13 +410,19 @@ def save(data: Confirmation, account: Owner, expected: ExpectedAccount):
     check_plan(encode(plan), data.token)
     apply_boundaries(account, plan["boundary_edits"])
     block = plan["block"]["id"] if plan["block"] else None
+    key = insert_workout(account, draft, plan, block, draft.logged_on)
+    return remember(account, data.submission_id, operation,
+                    {"id": key, "logged_on": draft.logged_on, "description": draft.description}, workout_id=key)
+
+
+def insert_workout(account, draft, plan, block, original_date):
     owner = account.user_id
     db = account.db
     key = db.execute("""
         INSERT INTO workouts(user_id,logged_on,original_logged_on,approximate_date,description,
             started_at,ended_at,notes,block_id,explicitly_unassigned,week)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id
-    """, (owner, draft.logged_on, draft.logged_on, draft.approximate_date, draft.description,
+    """, (owner, draft.logged_on, original_date, draft.approximate_date, draft.description,
           draft.started_at, draft.ended_at, draft.notes, block, plan["explicitly_unassigned"], draft.week)).fetchone()[0]
     for day in draft.days:
         db.execute("INSERT INTO program_days VALUES (%s,%s,%s,%s)", (owner, key, draft.week, day))
@@ -432,8 +438,7 @@ def save(data: Confirmation, account: Owner, expected: ExpectedAccount):
         for member in members:
             position += 1
             insert_activity(account, key, position, member, group_id)
-    return remember(account, data.submission_id, operation,
-                    {"id": key, "logged_on": draft.logged_on, "description": draft.description}, workout_id=key)
+    return key
 
 
 @router.get("/{key}")

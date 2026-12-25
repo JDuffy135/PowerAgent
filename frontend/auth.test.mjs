@@ -23,7 +23,11 @@ test("signup disclosure, account changes, stale responses and expiry", async t =
   };
   window.fetch = async (url, options) => {
     if (url === "/api/profile") return Response.json({}, { status: 503 });
-    if (url.endsWith("/models")) return Response.json({ operator: "local", analyst: "hosted" });
+    if (url.endsWith("/models")) return Response.json({ revision: "deployment-1", choices: {
+      operator: { mode: "local", provider: "ollama", model: "operator-model" },
+      analyst: { mode: "hosted", provider: "openai", model: "analyst-model" },
+      embedding: { mode: "local", provider: "ollama", model: "embedding-model" },
+    } });
     if (url.endsWith("/session")) {
       const response = user ? Response.json({ username: user, setupComplete: false, recordTypes: [] })
         : Response.json({}, { status: 401 });
@@ -32,6 +36,7 @@ test("signup disclosure, account changes, stale responses and expiry", async t =
     }
     assert.equal(options.method, "POST");
     assert.equal(options.headers["X-PowerAgent"], "1");
+    if (url.endsWith("/register")) assert.equal(JSON.parse(options.body).modelDisclosure, "deployment-1");
     if (url.endsWith("/logout") && interrupted) {
       interrupted = false;
       throw Error("offline");
@@ -40,7 +45,7 @@ test("signup disclosure, account changes, stale responses and expiry", async t =
     return Response.json({ ok: true });
   };
   const fill = name => {
-    for (const input of doc.querySelectorAll("input")) {
+    for (const input of doc.querySelectorAll("input:not([type=hidden])")) {
       input.value = input.name === "username" ? name : crypto.randomUUID();
     }
   };

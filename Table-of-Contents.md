@@ -58,7 +58,7 @@ These documents evolve with the application. When a design decision changes, upd
 
 | Specification | Coverage |
 | --- | --- |
-| [Deployment-and-Privacy.md](docs/05-running-and-validating-the-application/Deployment-and-Privacy.md) | On-demand Ubuntu hosting, Mac access over the home network, invitation-only registration, database location, installation-wide model choices, personal data boundaries, and restart behavior. |
+| [Deployment-and-Privacy.md](docs/05-running-and-validating-the-application/Deployment-and-Privacy.md) | On-demand Ubuntu hosting, Mac access over the home network, invitation-only registration, database location, model setup and status, account notices, personal data boundaries, and restart behavior. |
 | [Testing-and-Evaluation.md](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md) | All 22 MVP release checks, five-run model evaluations, reference log counts and examples, independent calculations, search quality, Chat evidence, account isolation, and local restart testing. |
 
 ## Scope decisions to carry forward

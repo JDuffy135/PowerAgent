@@ -2,10 +2,11 @@ export class AccountRequestError extends Error {
   constructor(message: string, readonly fields: string[] = [], readonly status?: number) { super(message); }
 }
 
-export async function accountRequest<T>(username: string, path: string, signal: AbortSignal, body?: object): Promise<T> {
+export async function accountRequest<T>(username: string, path: string, signal: AbortSignal,
+  body?: object, timeout = 10000): Promise<T> {
   const response = await fetch("/api/" + path, {
     cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
     headers: { "X-PowerAgent-Account": username, ...(body && {
       "Content-Type": "application/json", "X-PowerAgent": "1",
     }) },

@@ -26,6 +26,7 @@ REQUIRED_TABLES = {
     "workout_sources", "profiles", "weigh_ins", "circumferences", "nutrition",
     "exercise_aliases", "exercise_settings", "exercise_links", "competition_preferences", "exercise_starters",
     "period_submissions", "weigh_in_order", "nutrition_revisions", "source_revisions", "source_fingerprint_key", "deleted_source_markers",
+    "model_configuration", "model_configuration_notices", "model_notice_deliveries",
 }
 
 

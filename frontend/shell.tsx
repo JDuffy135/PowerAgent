@@ -6,6 +6,8 @@ import { TrainingPeriods, type PeriodView } from "./training-periods";
 import { ManualWorkout } from "./manual-workout";
 import { BodyEntry, bodyKinds, type BodyKind } from "./body-entry";
 import { SourceBrowser, sourceFromHash, sourceHref, type SourceLink } from "./source-editor";
+import { ModelChangeNotice, ModelStatus, type ModelNotice } from "./model-status";
+import { ImportPreview } from "./import-preview";
 
 const kinds = {
   workouts: "Workouts", nutrition: "Nutrition", bodyweight: "Bodyweight",
@@ -15,7 +17,7 @@ type Kind = keyof typeof kinds;
 const types = Object.keys(kinds) as Kind[];
 type Page = "Upload" | "Trends" | "Profile" | "Exercise library" | "Training periods";
 const destinations = ["Upload", "Trends", "Chat"] as const;
-export type Account = { username: string; setupComplete: boolean; recordTypes: Kind[] };
+export type Account = { username: string; setupComplete: boolean; recordTypes: Kind[]; modelNotices?: ModelNotice[] };
 
 export function isAccount(value: Partial<Account> | null): value is Account {
   return typeof value?.username === "string" && value.username.length > 0 &&
@@ -23,7 +25,8 @@ export function isAccount(value: Partial<Account> | null): value is Account {
     value.recordTypes.every(kind => types.includes(kind));
 }
 
-function Upload({ kind, select, openLibrary, manageBlocks, startWorkout, workoutOpen, manual, body }: {
+function Upload({ username, refresh, kind, select, openLibrary, manageBlocks, startWorkout, workoutOpen, manual, body }: {
+  username: string; refresh: () => void;
   kind: Kind; select: (kind: Kind) => void; openLibrary: () => void; manageBlocks: () => void;
   startWorkout: () => void; workoutOpen: boolean; manual: (visible: boolean) => ReactNode;
   body: (visible: boolean) => ReactNode;
@@ -40,11 +43,12 @@ function Upload({ kind, select, openLibrary, manageBlocks, startWorkout, workout
         {["Enter manually", "Import text file"].map(item =>
           <button key={item} aria-pressed={item === method} onClick={() => setMethod(item)}>{item}</button>)}
       </div>
-      {method === "Import text file" ? <p role="status">File import for {kinds[kind]} is still in development.</p> :
+      {method === "Enter manually" &&
         kind === "workouts" && !workoutOpen && <div className="choices"><button onClick={startWorkout}>New workout</button>
           <button onClick={openLibrary}>Exercise library</button>
           <button onClick={manageBlocks}>Manage blocks</button></div>}
       {body(method === "Enter manually")}
+      <ImportPreview refresh={refresh} username={username} kind={kind} kindLabel={kinds[kind]} active={method === "Import text file"} />
     </section>
     {manual(kind === "workouts" && method === "Enter manually")}
   </>;
@@ -129,6 +133,12 @@ function Chat({ full, toggleFull, close, drafts, setDrafts }: {
 export function Shell({ account, signOut, refresh }: {
   account: Account; refresh: () => void; signOut: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  const [showModels, setShowModels] = useState(false);
+  const modelPanels = <>
+    {account.modelNotices?.map(notice => <ModelChangeNotice key={notice.id} notice={notice}
+      username={account.username} refresh={refresh} openStatus={() => setShowModels(true)} />)}
+    {showModels && <ModelStatus username={account.username} close={() => setShowModels(false)} />}
+  </>;
   // Capture the entry route once. Finishing setup in this session stays on Upload,
   // even when the first weigh-in arrives in the same response.
   const [page, setPage] = useState<Page>(() =>
@@ -263,6 +273,8 @@ export function Shell({ account, signOut, refresh }: {
   if (!account.setupComplete) return <main className="setup-page">
     <header>PowerAgent</header>
     <small>Signed in as {account.username}</small>
+    <button type="button" onClick={() => setShowModels(!showModels)}>Model status</button>
+    {modelPanels}
     <h1>Profile setup</h1>
     <Profile setup username={account.username} refresh={refresh} dirty={markProfileDirty} addWeight={addWeight} />
     <form onSubmit={leave}><button>Sign out</button></form>
@@ -289,10 +301,12 @@ export function Shell({ account, signOut, refresh }: {
           <button onClick={() => go("Profile")}>View profile</button>
           <button onClick={openLibrary}>Exercise library</button>
           <button onClick={() => openPeriods(periodView)}>Training periods</button>
+          <button onClick={() => { setMenu(false); setShowModels(true); }}>Model status</button>
           <form id="sign-out" onSubmit={leave}><button>Sign out</button></form>
         </div>
       </div>
     </header>
+    {modelPanels}
     <div className={'workspace ' + chat}>
       <main hidden={full} className="page">
         <div className="page-title">
@@ -304,7 +318,7 @@ export function Shell({ account, signOut, refresh }: {
           {returnToWorkout && (page === "Training periods" || page === "Exercise library") &&
             <button onClick={() => { setUpload("workouts"); setReturnToWorkout(false); go("Upload"); }}>Return to workout</button>}
         </div>
-        <div hidden={page !== "Upload"}><Upload kind={upload} select={setUpload} openLibrary={openLibrary}
+        <div hidden={page !== "Upload"}><Upload refresh={refresh} username={account.username} kind={upload} select={setUpload} openLibrary={openLibrary}
           manageBlocks={() => openPeriods("blocks")} workoutOpen={workoutOpen} startWorkout={() => setWorkoutOpen(true)}
           body={visible => bodyKinds.map(kind => <BodyEntry key={kind} kind={kind} username={account.username}
             active={visible && kind === upload && page === "Upload" && !full}

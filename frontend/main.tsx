@@ -1,10 +1,11 @@
 import { Activity, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Shell, isAccount, type Account } from "./shell";
 import { createRoot } from "react-dom/client";
+import { ModelChoicesView, type ModelChoices } from "./model-status";
 
 type Mode = "login" | "register" | "reset";
 
-type Models = { operator: string; analyst: string };
+type Disclosure = { choices: ModelChoices; revision: string };
 const titles = { login: "Sign in", register: "Create account", reset: "Reset password" };
 const tabs = new BroadcastChannel("poweragent-session");
 
@@ -21,7 +22,7 @@ async function api(path: string, body?: object) {
 }
 
 function Notice() {
-  const [models, setModels] = useState<Models | null>();
+  const [models, setModels] = useState<Disclosure | null>();
   useEffect(() => {
     api("models").then(r => r.ok ? r.json() : null).then(setModels).catch(() => setModels(null));
   }, []);
@@ -30,9 +31,10 @@ function Notice() {
       training records, uploaded passages, conversations and profile details, including
       sensitive information such as drug history. Deleting a record here may leave copies
       with the provider.</p>
-    {models ? <p id="models" tabIndex={-1}><strong>Model status</strong><br />
-      Operator · {models.operator} &nbsp; Analyst · {models.analyst}<br />
-      Inference is not connected yet.</p> : <p role="status">{models === null ? "Model status unavailable. Reload to retry." : "Checking model status…"}</p>}
+    {models ? <div id="models" tabIndex={-1}><strong>Model status</strong>
+      <ModelChoicesView choices={models.choices} />
+      <input type="hidden" name="modelDisclosure" value={models.revision} />
+    </div> : <p role="status">{models === null ? "Model status unavailable. Reload to retry." : "Checking model status…"}</p>}
     <button disabled={!models}>{titles.register}</button>
   </>;
 }
@@ -44,6 +46,7 @@ function App() {
   const [message, setMessage] = useState("");
   const [retryLogout, setRetryLogout] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [disclosureAttempt, setDisclosureAttempt] = useState(0);
   const epoch = useRef(0);
   const writing = useRef(false);
 
@@ -116,6 +119,7 @@ function App() {
       if (!response.ok) {
         if (action === "logout") throw Error();
         setMessage(result.detail);
+        if (action === "register" && response.status === 409) setDisclosureAttempt(value => value + 1);
         return;
       }
       form.reset();
@@ -170,7 +174,7 @@ function App() {
           {mode !== "login" && <span>Use at least 15 characters.</span>}
         </label>
         {message && <p role="alert">{message}</p>}
-        {mode === "register" ? <fieldset disabled={busy}><Notice /></fieldset> :
+        {mode === "register" ? <fieldset disabled={busy}><Notice key={disclosureAttempt} /></fieldset> :
           <button disabled={busy}>{titles[mode]}</button>}
         <footer>{(mode === "login" ? ["register", "reset"] as const : ["login"] as const).map(next =>
           <button type="button" key={next} disabled={busy} onClick={() => {

@@ -1,6 +1,5 @@
 """The browser supplies a bearer cookie. Only its server-side row selects an owner."""
 import hashlib
-import os
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
@@ -14,12 +13,9 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+import model_notices
+from model_runtime import models
 from readiness import connect
-
-MODES = {role: os.environ.get(f"{role.upper()}_MODE", "local")
-         for role in ("operator", "analyst")}
-if not set(MODES.values()) <= {"local", "hosted"}:
-    raise ValueError("Expected local or hosted model mode")
 
 router = APIRouter(prefix="/api/auth")
 COOKIE = "__Host-poweragent"
@@ -37,6 +33,10 @@ class Login(BaseModel):
 class NewPassword(Login):
     password: SecretStr = Field(min_length=15, max_length=256)
     code: SecretStr = Field(min_length=1, max_length=128)
+
+
+class Registration(NewPassword):
+    modelDisclosure: UUID
 
 
 def digest(value: str) -> bytes:
@@ -85,6 +85,7 @@ def account_info(account, expected):
 
 @router.get("/session")
 def session(account: Account = Depends(signed_in, scope="function")):
+    model_notices.publish(account.db, models.disclosure())
     username, complete = account.db.execute("""
         SELECT username, setup_complete FROM accounts JOIN credentials USING(user_id)
         WHERE user_id=%s
@@ -102,13 +103,30 @@ def session(account: Account = Depends(signed_in, scope="function")):
             SELECT 'measurements' WHERE EXISTS (SELECT FROM circumferences WHERE user_id=%(owner)s)
         """, {"owner": account.user_id})
         types = [kind for kind, in rows]
-    return {"username": username, "setupComplete": complete, "recordTypes": types}
+    return {"username": username, "setupComplete": complete, "recordTypes": types,
+            "modelNotices": model_notices.pending(account.db, account.user_id)}
 
 
 @router.get("/models")
 def disclosure():
-    # Until provider integration, expose only the two deployment modes.
-    return MODES
+    with connect() as db:
+        choices = models.disclosure()
+        model_notices.publish(db, choices)
+        return {"choices": choices, "revision": model_notices.revision(db)}
+
+
+@router.get("/models/status")
+def model_status(account: Owner, expected: ExpectedAccount):
+    account_info(account, expected)
+    return models.status()
+
+
+@router.post("/models/notices/{notice_id}/dismiss")
+def dismiss_notice(notice_id: UUID, account: Owner, expected: ExpectedAccount):
+    account_info(account, expected)
+    if not model_notices.mark_delivered(account.db, account.user_id, notice_id):
+        raise HTTPException(404, "Model notice unavailable.")
+    return {"ok": True}
 
 
 def start_session(db, owner, request, response):
@@ -122,8 +140,11 @@ def start_session(db, owner, request, response):
 
 
 @router.post("/register")
-def register(data: NewPassword, request: Request, response: Response):
+def register(data: Registration, request: Request, response: Response):
     with connect() as db:
+        model_notices.publish(db, models.disclosure())
+        if data.modelDisclosure != model_notices.revision(db, lock=True):
+            raise HTTPException(409, "Model settings changed. Review the current disclosure and try again.")
         used = db.execute("DELETE FROM invitations WHERE digest=%s AND expires_at>now()",
                           (digest(data.code.get_secret_value()),))
         if not used.rowcount:

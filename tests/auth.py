@@ -16,6 +16,8 @@ from period_checks import verify_periods
 from workout_checks import verify_workouts
 from body_checks import verify_body_entry
 from source_checks import verify_sources
+from preview_checks import verify_previews
+from import_checks import verify_imports, resume_import
 
 assert os.environ["COMPOSE_PROJECT_NAME"].startswith("pa-smoke-")
 stage, port, directory = sys.argv[1:]
@@ -34,13 +36,15 @@ def sql(statement):
 
 
 def request(action, body=None, cookie="", status=200, source=None, header=True, account=None):
+    if action == "register" and "modelDisclosure" not in body:
+        body = {**body, "modelDisclosure": request("models")["revision"]}
     headers = {"Cookie": cookie, "Origin": source or origin, "Content-Type": "application/json"}
     if account is not None:
         headers["X-PowerAgent-Account"] = account
     if header:
         headers["X-PowerAgent"] = "1"
-    conn = http.client.HTTPSConnection("localhost", int(port), context=context, timeout=10)
-    path = "/api/" + action if action.startswith(("profile", "exercises", "periods", "workouts", "body-entry", "sources")) else "/api/auth/" + action
+    conn = http.client.HTTPSConnection("localhost", int(port), context=context, timeout=60 if action.startswith("imports") else 10)
+    path = "/api/" + action if action.startswith(("profile", "exercises", "periods", "workouts", "body-entry", "sources", "imports")) else "/api/auth/" + action
     conn.request("GET" if body is None else "POST", path,
                  None if body is None else json.dumps(body), headers)
     response = conn.getresponse()
@@ -87,12 +91,86 @@ def session(cookie, name, records=None):
     assert result["username"] == name
     assert result["setupComplete"] == (records is not None)
     assert sorted(result["recordTypes"]) == sorted(records or [])
+    return result
+
+
+def check_hosted_gate(cookie, expected):
+    code = """
+import json, sys
+from contextlib import contextmanager
+from unittest.mock import patch
+from starlette.requests import Request
+from auth import signed_in
+from model_runtime import ModelError, models
+
+cookie, expected = json.load(sys.stdin)
+request = Request({"type": "http", "headers": [(b"cookie", cookie.encode())]})
+messages = [{"role": "user", "content": "Synthetic private content"}]
+with contextmanager(signed_in)(request) as account:
+    with patch.object(models, "_openai", return_value={"choices": [{"message": {"content": "Synthetic result"}}]}) as send:
+        if expected:
+            try:
+                models.chat(account, "analyst", messages)
+            except ModelError as error:
+                assert error.category == expected
+            else:
+                raise AssertionError("Hosted analyst must wait for notice delivery")
+            send.assert_not_called()
+        else:
+            assert models.chat(account, "analyst", messages) == "Synthetic result"
+            send.assert_called_once_with("/v1/chat/completions", {
+                "model": "synthetic-analyst", "messages": messages, "stream": False, "store": False,
+            }, models.timeout)
+        send.reset_mock()
+        try:
+            models.chat(account, "operator", messages)
+        except ModelError as error:
+            assert error.category == "unavailable"
+        else:
+            raise AssertionError("Ollama should be unavailable")
+        send.assert_not_called()
+"""
+    subprocess.run(["docker", "compose", "exec", "-T", "api", "python", "-c", code],
+                   input=json.dumps([cookie, expected]), text=True, check=True)
 
 
 if stage == "restart":
-    a, b, revoked, period_state, workout_state, body_state, source_state = json.loads(state.read_text())
-    session(a, "alpha", ["workouts", "nutrition", "bodyweight", "measurements"])
-    session(b, "beta", ["bodyweight"])
+    a, b, revoked, period_state, workout_state, body_state, source_state, import_state, local_revision, beta_login = json.loads(state.read_text())
+    alpha_types = ["workouts", "nutrition", "bodyweight", "measurements"]
+    a_notices = session(a, "alpha", alpha_types)["modelNotices"]
+    request("logout", {}, b)
+    b = request("login", beta_login)
+    b_notices = session(b, "beta", ["bodyweight"])["modelNotices"]
+    assert a_notices == b_notices and len(a_notices) == 1
+    notice, = a_notices
+    analyst = {"provider": "openai", "mode": "hosted", "model": "synthetic-analyst"}
+    assert notice["roles"] == {"analyst": analyst}
+    check_hosted_gate(a, "notice_pending")
+    path = "models/notices/" + notice["id"] + "/dismiss"
+    request(path, {}, cookie=a, account="beta", status=409)
+    request(path, {}, cookie=a, account="alpha", header=False, status=403)
+    request(path, {}, cookie=a, account="alpha")
+    request(path, {}, cookie=a, account="alpha")
+    assert session(a, "alpha", alpha_types)["modelNotices"] == []
+    assert session(b, "beta", ["bodyweight"])["modelNotices"] == b_notices
+    assert sql("SELECT count(*) FROM model_notice_deliveries") == "1"
+    check_hosted_gate(a, None)
+    check_hosted_gate(b, "notice_pending")
+    choices = request("models")["choices"]
+    assert choices["analyst"] == analyst
+    assert choices["operator"]["model"] == os.environ["OPERATOR_MODEL"]
+    status = request("models/status", cookie=a, account="alpha")
+    assert status == request("models/status", cookie=b, account="beta")
+    assert status["analyst"] == {**analyst, "status": "credentials_missing"}
+    assert status["operator"]["status"] == status["embedding"]["status"] == "unavailable"
+    request("models/status", account="alpha", status=401)
+    request("models/status", account="beta", cookie=a, status=409)
+    newcomer = dict(username="hosted-newcomer", password=secrets.token_urlsafe(),
+                    code=host("scripts/account", "invite"))
+    request("register", dict(newcomer, modelDisclosure=local_revision), status=409)
+    c = request("register", newcomer)
+    assert session(c, "hosted-newcomer")["modelNotices"] == []
+    request(path, {}, cookie=c, account="hosted-newcomer", status=404)
     check_isolation(a, b)
     profile = request("profile", cookie=a, account="alpha")
     assert profile["background"]["notes"] == "Synthetic alpha"
@@ -111,13 +189,17 @@ if stage == "restart":
     session(body_cookie, "body-alpha", ["bodyweight", "measurements", "nutrition"])
     assert request("profile", cookie=body_cookie, account="body-alpha")["current_weight"]["id"] == weight_id
     source_cookie, deleted_source = source_state
+    resume_import(request, import_state)
     request("sources/bodyweight/" + deleted_source, cookie=source_cookie, account="source-alpha", status=404)
     request("session", cookie=revoked, status=401)
-    assert request("models") == {"operator": "local", "analyst": "hosted"}
-    print("Sessions, revocation and mixed model disclosure passed after restart")
+    print("Sessions, account-specific provider notices, hosted gating and mixed configuration passed after restart")
     sys.exit()
 
-assert request("models") == {"operator": "local", "analyst": "local"}
+disclosure = request("models")
+assert disclosure["choices"] == {
+    role: {"mode": "local", "model": os.environ[f"{role.upper()}_MODEL"], "provider": "ollama"}
+    for role in ("operator", "analyst", "embedding")
+}
 request("session", status=401)
 expired_invite = host("scripts/account", "invite")
 sql("UPDATE invitations SET expires_at=now()")
@@ -131,7 +213,9 @@ request("register", signup, header=False, status=403)
 request("register", dict(signup, user_id="ignored"), status=422)
 request("register", dict(signup, password=secrets.token_hex(5)), status=422)
 a = request("register", signup)
-session(a, "alpha")
+assert session(a, "alpha")["modelNotices"] == []
+outage = request("models/status", cookie=a, account="alpha")
+assert {choice["status"] for choice in outage.values()} == {"unavailable"}
 request("register", dict(beta, code=invite), status=400)
 second = host("scripts/account", "invite")
 request("register", dict(signup, username="alpha", code=second), status=409)
@@ -175,6 +259,7 @@ request("session", cookie=b, status=401)
 revoked = b
 b = request("login", beta)
 verify_setup(request, sql, a, b)
+verify_previews(request, sql, a)
 session(a, "alpha", ["workouts", "bodyweight"])
 session(b, "beta", ["bodyweight"])
 sql(f"""INSERT INTO nutrition(user_id,logged_on,supplied_kcal) VALUES ('{owner}',current_date,2000);
@@ -202,4 +287,6 @@ period_state = verify_periods(request, host, sql)
 workout_state = verify_workouts(request, host, sql, a)
 body_state = verify_body_entry(request, host, sql, b)
 source_state = verify_sources(request, host, sql, b)
-state.write_text(json.dumps([a, b, revoked, period_state, workout_state, body_state, source_state]))
+import_state = verify_imports(request, host, sql, b)
+state.write_text(json.dumps([a, b, revoked, period_state, workout_state, body_state, source_state, import_state,
+                             disclosure["revision"], beta]))

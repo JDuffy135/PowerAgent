@@ -1,6 +1,6 @@
 # PowerAgent development
 
-Phase 10 adds correction history and permanent deletion for individual saved records in the local HTTPS development stack. Use synthetic data only.
+The development stack supports manual entry, local models, text previews, and account-scoped import review and saving. Use synthetic data for development checks.
 
 ## Quick check
 
@@ -13,7 +13,7 @@ scripts/smoke
 scripts/test-db
 ```
 
-The smoke test creates a random Compose project, loopback port, credentials and volumes. It checks the frontend bundle, API, two-account authentication, profile setup and retry, account isolation, the internal worker and PostgreSQL. It recreates the containers and checks the same database cluster, uploaded probe and certificate authority. It removes its own containers, project images and volumes on exit.
+The smoke test creates a random Compose project, loopback port, credentials and volumes. It checks the frontend bundle, API, accounts, manual workflows during a model outage, provider notices, the internal worker and PostgreSQL. It recreates the containers and checks the same database cluster, uploaded probe and certificate authority. It removes its own containers, project images and volumes on exit. Run `POWERAGENT_CHECK_MODELS=1 scripts/smoke` to also download disposable small models and exercise both chat roles and embeddings on networks without internet egress.
 
 The database suite uses a second independent project. It tests upgrades, a real isolated restore, failure and rollback paths, ownership, revisions and quantity precision. Expected refusals include a deliberately conflicting table and a changed migration checksum.
 
@@ -53,11 +53,48 @@ Use `scripts/account reset USERNAME` after confirming the lifter’s identity. A
 
 Sessions last 12 hours. Sign-out revokes the current session. If the connection drops, retry sign-out before leaving a shared computer. Five failed attempts for a username block further attempts until the five-minute window ends.
 
-Signup shows the installation's operator and analyst modes. Set `OPERATOR_MODE` and `ANALYST_MODE` independently to `local` (default) or `hosted` for synthetic disclosure tests. These labels do not enable inference. Phase 11 will connect the notice to real provider settings and handle changes for existing accounts.
+Signup shows the configured providers and models. After signing in, open **Model status** from the avatar menu or from profile setup. Availability checks contact each configured provider with model metadata. A model outage leaves sign-in, manual entry and saved history available. When a change enables a hosted role or changes its model, existing accounts get a notice in their active session or the next time they sign in. Dismiss the notice after reading it. PowerAgent records delivery for that account and configuration before it can send their data to a hosted role.
+
+## Model configuration on Ubuntu
+
+Set `OPERATOR_PROVIDER` and `ANALYST_PROVIDER` independently in `.env` to `ollama` or `openai`. Set `OPERATOR_MODEL`, `ANALYST_MODEL` and `EMBEDDING_MODEL` to the exact model IDs. Embeddings always use Ollama. Both local chat roles can share one installed model. Availability means the configured model is reachable and advertised. Verify model quality and memory use for the target workload separately. The legacy `*_MODE` labels do not configure hosted inference. A service with an invalid selection reports it in **Model status**.
+
+### Provision local Ollama models
+
+Use the `models` Compose profile or a compatible host-managed Ollama server. The Compose profile runs Ollama on a network shared only with the API and worker. It publishes no port and disables cloud use and inference request-body logging. It stores models in a persistent volume. Provision that volume once while online using a temporary Ollama container. The commands below assume the default Compose project name.
+
+```sh
+docker compose --profile models create ollama
+model_image=$(docker compose --profile models config --format json |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["ollama"]["image"])')
+docker run --rm -d --name poweragent-model-setup -e OLLAMA_NO_CLOUD=1 \
+  -v poweragent_model_files:/root/.ollama "$model_image"
+docker exec poweragent-model-setup ollama pull qwen3:4b
+docker exec poweragent-model-setup ollama pull nomic-embed-text:latest
+docker stop poweragent-model-setup
+docker compose --profile models up -d --build --wait
+```
+
+Use the IDs from your `.env` and pull each distinct local model while the private Ollama service is stopped. With a custom project name, use its corresponding `_model_files` volume. For normal local use, retain the downloaded models and start and stop with `docker compose --profile models up -d --wait` and `docker compose --profile models down`.
+
+To reuse a host runtime, omit the profile and set `OLLAMA_URL` to its private HTTP address reachable by the API and worker. Bind the runtime to an interface restricted to those services. Enable `OLLAMA_NO_CLOUD=1` and disable `OLLAMA_DEBUG_LOG_REQUESTS`. PowerAgent verifies local-only mode and the model's capability before sending content. The runtime must support the Ollama status API included in the pinned version.
+
+### Optional OpenAI role
+
+After selecting `openai` and its model ID for a role, save the provider key in `.private/openai_api_key`, within the owner-only `.private` directory. The mounted file needs to be readable by the application container's UID 10001. With Compose's file bind mount, use the same file permissions as the `app_password` created by `scripts/init-dev`. Keep the key out of `.env`, process arguments and shell history.
+
+```sh
+docker compose -f compose.yaml -f compose.override.yaml -f compose.hosted.yaml \
+  --profile models up -d --build --wait
+```
+
+Use the same Compose files for subsequent restarts and omit the hosted override when returning to local operation. The override gives the API and worker outbound access to the configured OpenAI route. An inference failure always returns an error for the selected role. The operator and analyst remain independent and embeddings stay local.
+
+Model status and provider notices are available in the browser. Text preview can request an operator suggestion for selected passages. Review and saving work when inference is unavailable.
 
 ### Navigation
 
-The [shell](frontend/shell.tsx) opens Upload on the transition from incomplete to complete setup. Returning accounts open Trends when they have a saved workout, nutrition entry, weigh-in or circumference, otherwise Upload. The avatar opens Profile and sign-out. The four Upload types, entry methods and Trends filters preserve your choices while you navigate. Record entry, import review, charts and model requests belong to later phases.
+The [shell](frontend/shell.tsx) opens Upload on the transition from incomplete to complete setup. Returning accounts open Trends when they have a saved workout, nutrition entry, weigh-in or circumference, otherwise Upload. The avatar opens Profile, model status and sign-out. The four Upload types, entry methods and Trends filters preserve your choices while you navigate.
 
 **Open chat panel** keeps the current page. **Chat** opens the full-screen view. **Return to panel** brings back the previous page. Escape dismisses the account menu, moves full-screen Chat to the panel or closes the panel. Separate unsent drafts stay in this tab during navigation. Reloading, signing out or session expiry clears them.
 
@@ -74,6 +111,18 @@ Use **Manage competition preferences** to preview a dated switch or correct a pr
 Open **Manage blocks** under Workouts or **Manage phases** from Trends. Leave an end date blank to keep a period open. Block edits preview overlaps and show any workouts that would need a new assignment. The **Workout assignments** view can find merged and continued sessions by program week and day.
 
 Use **Compare training periods** in Trends to inspect two periods side by side. A block comparison can show assigned workouts or all workout records within its dates. Phase comparisons use calendar dates. Coverage lists relevant workout and body record dates through today.
+
+### Text imports
+
+In **Upload**, choose the record type and **Import text file**. Select UTF-8 text up to 2 MiB and 20,000 lines. Review the coverage report, including unfamiliar passages. Workout imports capture the unmarked weight fallback. To check the fallback as a group, choose **Review unmarked weights**.
+
+Resolve shared dates before matching duplicates. A decision changes the staged review. Use **Pause import** to leave, then **Resume import** on the same tab to continue. **Cancel import** removes the review. **Bypass all reviews** opens the summary with unanswered questions still pending. A previously deleted match requires individual selection for a new record.
+
+**Save import** applies the ready records, corrections and decisions together. After a connection interruption, reopen the existing import to see the receipt or retry from the summary. **Unresolved items** shows pending questions from saved imports. Preview decisions and select **Approve changes** to commit them. Closing the editor discards the unapproved edits.
+
+Schema 011 stores staged passages and decisions in PostgreSQL. The browser sends the file contents without a filename. The app keeps no separate copy in the upload volume for this path. After completion only relevant evidence, decisions, pending items and a receipt remain. Follow the [schema upgrade instructions](#schema-upgrades) for an existing installation.
+
+Run `PYTHONPATH=backend python3 tests/preview_checks.py` for synthetic parser checks. The disposable `scripts/smoke` suite also exercises authenticated previews, save retries, failure injection and resume after container recreation.
 
 ### Manual workouts
 

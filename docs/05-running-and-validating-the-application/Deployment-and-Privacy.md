@@ -104,6 +104,8 @@ During signup, before collecting the personal profile, explain that the owner co
 
 When an installation switches from fully local to any hosted role, notify every existing account holder. Show the new role and provider in active sessions and on the next sign-in for absent users. Surface the change before a newly hosted request uses that account’s data, including resumed work. Record notice delivery per account and configuration change. No per-request consent or new profile setting is needed.
 
+The same notice applies when another role is enabled for hosted use or its hosted model changes. The **Model configuration changed** notice names the affected role and model. **Dismiss notice** records delivery for the signed-in account. Other work stays available while the notice is open. Signup verifies the displayed configuration before creating the account.
+
 ### Active configuration
 
 The installation owner configures one operator model and one analyst model on Ubuntu. Choose each role independently. All accounts, including test accounts, use that pair. Show each role’s active provider and model in a read-only status view without exposing credentials. The operator [routes requests automatically](../04-analysis-and-conversation/Assistant-Workflows.md#automatic-routing).
@@ -118,6 +120,8 @@ The installation owner configures one operator model and one analyst model on Ub
 The MVP [assumes permission to share all personal data categories](../04-analysis-and-conversation/Assistant-Workflows.md#model-configuration-and-personal-data) with configured models. This includes performance-enhancing drug history when relevant. Send the context needed for the task without a separate consent prompt for each question, upload, or field. Respect the selected upload type, account ownership, forgotten memories, and review rules. Individual sharing controls in Profile are planned after the MVP.
 
 Hosted inference through OpenAI or Anthropic remains optional. If a provider is unavailable, retain verified results and show which part failed. Do not silently switch providers. Explain that deleting a local record cannot guarantee removal of information already sent to an external provider.
+
+PowerAgent's [local model setup](../../README.md#model-configuration-on-ubuntu) supports Ollama generation and embeddings and an optional OpenAI generation route. The bundled Ollama service uses an internal network and an owner-provisioned model volume. PowerAgent checks local-only mode and the selected model's capability before sending input to Ollama. **Model status** reports availability separately from application health and never exposes endpoint URLs or credentials.
 
 ## Storage, retention, and diagnostics
 

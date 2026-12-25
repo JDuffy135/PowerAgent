@@ -4,15 +4,23 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 export PRIVATE_DIR="$tmp/private"
 export COMPOSE_PROJECT_NAME="pa-smoke-$(openssl rand -hex 8)"
-export OPERATOR_MODE=local ANALYST_MODE=local
+export OPERATOR_PROVIDER=ollama ANALYST_PROVIDER=ollama
+export OPERATOR_MODEL=qwen2.5:0.5b ANALYST_MODEL=qwen2.5:1.5b
+export EMBEDDING_MODEL=nomic-embed-text:latest OLLAMA_URL=http://ollama:11434
 export HTTPS_PORT=0 PGHOST=db PGPORT=5432 PGSSLMODE=disable
 export COMPOSE_FILE=compose.yaml:compose.override.yaml
 
+setup_container=
+live_models=${POWERAGENT_CHECK_MODELS:-0}
 cleanup() {
-  docker compose down --rmi local
+  if [[ -n "$setup_container" ]]; then docker stop "$setup_container"; fi
+  docker compose --profile models down --rmi local
   for suffix in database uploads certificates; do
     docker volume rm "${COMPOSE_PROJECT_NAME}_$suffix"
   done
+  if [[ "$live_models" == 1 ]] && docker volume inspect "${COMPOSE_PROJECT_NAME}_model_files" >/dev/null 2>&1; then
+    docker volume rm "${COMPOSE_PROJECT_NAME}_model_files"
+  fi
   rm -rf "$tmp"
 }
 scripts/init-dev
@@ -20,6 +28,23 @@ trap cleanup EXIT
 docker compose build api
 docker compose up -d --wait db
 scripts/migrate
+if [[ "$live_models" == 1 ]]; then
+  docker compose create ollama
+  model_image=$(docker compose --profile models config --format json | python3 -c \
+    'import json, sys; print(json.load(sys.stdin)["services"]["ollama"]["image"])')
+  setup_container=$(docker run --rm -d --env OLLAMA_NO_CLOUD=1 \
+    --volume "${COMPOSE_PROJECT_NAME}_model_files:/root/.ollama" "$model_image")
+  for _ in {1..20}; do
+    if docker exec "$setup_container" ollama list >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  for model in "$OPERATOR_MODEL" "$ANALYST_MODEL" "$EMBEDDING_MODEL"; do
+    docker exec "$setup_container" ollama pull "$model"
+  done
+  docker stop "$setup_container"
+  setup_container=
+  docker compose up -d ollama
+fi
 docker compose up -d --build --wait --wait-timeout 120
 
 check_stack() {
@@ -54,14 +79,46 @@ docker compose exec -T proxy caddy version
 docker compose exec -T api python --version
 docker compose exec -T db postgres --version
 docker compose exec -T api sh -c 'echo synthetic > "$UPLOAD_DIR/probe"'
+if [[ "$live_models" == 1 ]]; then
+  [[ $(docker network inspect --format '{{.Internal}}' "${COMPOSE_PROJECT_NAME}_models") == true ]]
+  docker compose exec -T ollama awk '$2 == "00000000" { found=1 } END { exit found }' /proc/net/route
+  docker compose exec -T ollama ollama --version
+  docker compose exec -T worker python - <<'PY'
+import socket
+import time
+
+from model_runtime import models
+
+try:
+    socket.create_connection(("1.1.1.1", 443), timeout=2).close()
+except OSError:
+    pass
+else:
+    raise AssertionError("Worker can reach the internet")
+
+for _ in range(30):
+    states = models.status()
+    if all(choice["status"] == "available" for choice in states.values()):
+        break
+    time.sleep(1)
+else:
+    raise AssertionError(states)
+for role in ("operator", "analyst"):
+    assert models.chat(None, role, [{"role": "user", "content": "What color is fresh snow? Reply in one word."}]).strip()
+vectors = models.embed(["Synthetic blue bicycle", "Synthetic yellow train"])
+assert len(vectors) == 2 and len(vectors[0]) == len(vectors[1]) > 100 and vectors[0] != vectors[1]
+print(f"Offline Ollama chat passed for both roles. Embedding dimension: {len(vectors[0])}.")
+PY
+  docker compose stop ollama
+fi
 cluster_id() {
   docker compose exec -T db psql -U postgres -Atc 'SELECT system_identifier FROM pg_control_system()'
 }
 python3 tests/auth.py initial "$(docker compose port proxy 443 | cut -d: -f2)" "$tmp"
 before=$(cluster_id)
 [[ -n "$before" ]]
-docker compose down
-export ANALYST_MODE=hosted
+docker compose --profile models down
+export ANALYST_PROVIDER=openai ANALYST_MODEL=synthetic-analyst
 docker compose up -d --wait --wait-timeout 120
 check_stack
 [[ "$before" == "$(cluster_id)" ]]

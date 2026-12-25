@@ -163,6 +163,8 @@ Use a distinctive synthetic filename and note to inspect temporary storage and o
 
 Test signup disclosure with local and hosted configurations. Switch a local installation to a hosted role and check notices for active and returning accounts before hosted use. Simulate a schema upgrade with disposable copies of a populated test database. An unverified copy must block migration. Verify the manual database copy and the separately preserved private files needed to resume an unfinished review. A normal restart, model change or frontend-only update requires no copy.
 
+The Phase 11 portion of A22 uses synthetic text with both local generation roles and a batch of embeddings on internal networks after provisioning. Stop Ollama and verify that the app reports a model outage while sign-in, manual saves, corrections and saved-record reads still work. With a hosted role configured, a failure in the local role must produce zero attempts at the hosted route. Check that the active and returning accounts receive the new notice independently and that stale signup disclosure is rejected. Check that model diagnostics omit endpoint details, credentials, prompts and provider response bodies.
+
 If included, test hosted inference with a synthetic account and verify that only configured roles use it. Test optional single-value Chat edits with an ambiguous target, cancellation, and explicit confirmation. Record omitted optional capabilities separately.
 
 ## Record results and decide readiness

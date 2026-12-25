@@ -134,7 +134,22 @@ if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
 grep -F 'requires --verified-copy' "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 8 ]]
 dump
+scripts/migrate --to 9 "${verify[@]}"
+"${api[@]}" python -c 'from readiness import ready; assert not ready()'
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F 'requires --verified-copy' "$tmp/output"
+[[ $(sql "SELECT count(*) FROM schema_migrations") == 9 ]]
+dump
+scripts/migrate --to 10 "${verify[@]}"
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F "requires --verified-copy" "$tmp/output"
+[[ $(sql "SELECT count(*) FROM schema_migrations") == 10 ]]
+dump
 scripts/migrate "${verify[@]}"
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '011%'") == 10 ]]
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '010%'") == 9 ]]
+[[ $(sql "SELECT selection FROM model_configuration") == '{}' ]]
+[[ $(sql "SELECT count(*) FROM model_notice_deliveries") == 0 ]]
 [[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '009%'") == 8 ]]
 [[ $(sql "SELECT count(*) FROM source_revisions") == 0 ]]
 [[ $(sql "SELECT count(*) FROM source_fingerprint_key") == 1 ]]

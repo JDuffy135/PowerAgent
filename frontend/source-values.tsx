@@ -4,7 +4,7 @@ export type Source = {
   id: string; revision: number; kind: string; values: Values; original: Values;
   history: { revision: number; recorded_at: string; origin?: string; snapshot: Values }[];
   source: { id: string; excerpt: string; original_date: string | null }[];
-  activities: { id: string; name: string }[]; original_logged_on: string | null; estimated_kcal: string | null;
+  activities: { id: string; name: string }[]; date_precision?: string; original_logged_on: string | null; estimated_kcal: string | null;
 };
 export type FieldValue = { field: string; member?: string; label: string; value: Value };
 

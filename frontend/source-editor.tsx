@@ -223,6 +223,7 @@ function Editor({ link, source, signal, complete, back, ...props }: Props & {
     {link.kind === "workouts" ? <SavedWorkout id={link.id} username={props.username} /> :
       <Snapshot values={base.values} />}
     {base.estimated_kcal !== null && <p>{base.estimated_kcal} kcal · Estimated</p>}
+    {base.date_precision === "month" && <p>Monthly reading · first day defaulted</p>}
     {base.original_logged_on && base.original_logged_on !== base.values.logged_on &&
       <p>Originally logged on {base.original_logged_on}</p>}
     <details><summary>Original entry</summary><Snapshot values={base.original} names={base.activities} />

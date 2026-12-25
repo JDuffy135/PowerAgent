@@ -1,0 +1,19 @@
+# Opt in on the owner host when at least one role uses OpenAI.
+x-openai: &openai
+  environment:
+    OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
+  secrets: [openai_api_key]
+  networks: [model_egress]
+
+services:
+  api:
+    <<: *openai
+  worker:
+    <<: *openai
+
+networks:
+  model_egress:
+
+secrets:
+  openai_api_key:
+    file: ${PRIVATE_DIR:-./.private}/openai_api_key
