@@ -2,13 +2,11 @@
 """Issue a bearer code once on the installation host."""
 import argparse
 import hashlib
-import os
-from pathlib import Path
 import re
 import secrets
-import subprocess
 
-os.chdir(Path(__file__).resolve().parents[1])
+from database import psql, tools
+
 parser = argparse.ArgumentParser()
 commands = parser.add_subparsers(required=True, dest="action")
 commands.add_parser("invite")
@@ -32,12 +30,7 @@ else:
         SET digest=excluded.digest, expires_at=excluded.expires_at
         RETURNING 1;
     """
-result = subprocess.run(
-    ["docker", "compose", "exec", "-T", "db", "psql", "-XqAt", "-U", "postgres",
-     "-d", "poweragent", "-v", "ON_ERROR_STOP=1", "-v", f"digest={digest}",
-     "-v", "username=" + getattr(args, "username", "").lower()],
-    input=sql, text=True, stdout=subprocess.PIPE, check=True,
-)
-if result.stdout.strip() != "1":
+result = psql(sql, tools(), "-v", f"digest={digest}", "-v", "username=" + getattr(args, "username", "").lower())
+if result != "1":
     parser.error("Unknown account")
 print(code)

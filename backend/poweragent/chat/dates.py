@@ -25,24 +25,46 @@ def rolling(last, months):
     return date(year, month + 1, min(last.day, calendar.monthrange(year, month + 1)[1])) + DAY
 
 
-def dates(text, today):
+def occurrences(month, day, around):
+    """Every nearby date a phrase like “Dec 15” could mean. Eight years reach any Feb 29."""
+    found = [date(year, month, day) for year in range(around.year - 8, around.year + 9)
+             if day <= calendar.monthrange(year, month)[1]] if 1 <= month <= 12 and day else []
+    if not found:
+        raise ValueError("Check the date.")
+    return found
+
+
+def dates(text, today, *, planned=False):
     text = text.lower()
+    ending = re.search(r"\b(through|ending|as of|until)\b", text)
     explicit = []
     for match in EXPLICIT.finditer(text):
         iso, month, day, year, m, d, y = match.groups()
         if iso:
             explicit.append(date.fromisoformat(iso))
         else:
-            year = year or y
-            yr = int(year) if year else today.year
-            explicit.append(date(yr + 2000 if yr < 100 else yr, MONTHS[month] if month else int(m), int(day or d)))
+            yr = int(year or y or 0)
+            parts = MONTHS[month] if month else int(m), int(day or d)
+            explicit.append(date(yr + 2000 if yr < 100 else yr, *parts) if year or y else parts)
     if explicit:
+        # “Dec 15” asked in January is in the past. In a range either end can supply the year.
         first, last = explicit[0], explicit[-1]
+        if isinstance(first, tuple):
+            limit = last if isinstance(last, date) else today
+            options = occurrences(*first, limit)
+            if planned or ending and len(explicit) == 1:
+                first = min(options, key=lambda day: abs(day - limit))
+            else:
+                first = max(day for day in options if day <= limit)
+        if len(explicit) == 1:
+            last = first
+        elif isinstance(last, tuple):
+            last = min(day for day in occurrences(*last, first) if day >= first)
         if len(explicit) == 1 and re.search(r"\b(since|starting|from)\b", text):
             if re.search(r"\b(past year|last 12 months)\b", text):
                 return rolling(last, 12), last
             last = today
-        if len(explicit) == 1 and re.search(r"\b(through|ending|as of|until)\b", text):
+        if len(explicit) == 1 and ending:
             if re.search(r"\b(past year|last 12 months)\b", text):
                 return rolling(last, 12), last
             return None, last
@@ -87,12 +109,12 @@ def experiment_window(text, discussed, today, blocks):
     explicit = list(EXPLICIT.finditer(text))
     if len(explicit) == 1:
         # A lone start date can be in the future when the choice is made.
-        point = dates(explicit[0].group(), discussed)[0]
+        point = dates(explicit[0].group(), discussed, planned=True)[0]
         if re.search(r"\b(through|ending|until)\b", text, re.I):
             end = min(today, point)
         else:
             start = point
-    elif interval := dates(text, discussed):
+    elif interval := dates(text, discussed, planned=True):
         start = interval[0] or start
         end = min(end, interval[1] or today)
     block = None

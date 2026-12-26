@@ -20,10 +20,11 @@ from poweragent.search.services import router as search_router
 from poweragent.chat.services import router as chat_router
 from poweragent.models.notices import publish
 from poweragent.models.runtime import models
+from poweragent.core import diagnostics
 from poweragent.core.readiness import connect, ready
 
-logging.getLogger("poweragent.models").setLevel(logging.INFO)
-logging.getLogger("poweragent.models").addHandler(logging.StreamHandler())
+diagnostics.configure()
+log = logging.getLogger("poweragent.requests")
 
 
 @asynccontextmanager
@@ -64,6 +65,10 @@ async def browser_boundary(request: Request, call_next):
     return response
 
 
+# Added last, so it also covers requests the boundary refuses.
+app.middleware("http")(diagnostics.record)
+
+
 @app.exception_handler(RequestValidationError)
 async def invalid_input(request, error):
     # FastAPI's default validation response can echo credentials.
@@ -89,6 +94,7 @@ async def invalid_input(request, error):
 
 @app.exception_handler(psycopg.Error)
 async def unavailable(request, error):
+    log.error("database_error type=%s sqlstate=%s", type(error).__name__, error.sqlstate)
     return JSONResponse({"detail": "Database unavailable. Try again."}, 503)
 
 

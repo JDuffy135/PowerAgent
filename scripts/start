@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Check the existing storage and database, then start PowerAgent. Never creates or replaces a history."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import ssl
+import subprocess
+import sys
+
+from database import COMPOSE, run
+
+STARTED = False  # Whether this run brought the containers up, and so should take them down again.
+
+
+def refuse(message):
+    if STARTED:
+        subprocess.run([*COMPOSE, "--profile", "*", "down"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    sys.exit(message + "\nPowerAgent was not started.")
+
+
+def quiet(cmd):
+    return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def bring_up(*services):
+    """Returns the last lines from Compose when something did not become ready."""
+    done = subprocess.run([*COMPOSE, "up", "-d", "--wait", *services], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    return "\n".join(done.stderr.decode().splitlines()[-3:]) if done.returncode else ""
+
+
+def check_storage(config, known):
+    """Look before mounting anything writable."""
+    image = config["name"] + "-proxy"
+    if known and not quiet(["docker", "image", "inspect", image]):
+        subprocess.run([*COMPOSE, "build", "proxy"], check=True)
+    for key, volume in config["volumes"].items():
+        if not volume.get("external"):
+            continue
+        found = subprocess.run(["docker", "volume", "inspect", volume["name"]], capture_output=True)
+        if found.returncode:
+            refuse(f"Missing storage volume {volume['name']}. Check the Docker context. "
+                   "Use scripts/init-dev only for a first installation.")
+        device = (json.loads(found.stdout)[0]["Options"] or {}).get("device")
+        if device and not Path(device).is_dir():
+            refuse(f"Missing storage directory {device}. Unlock and mount the encrypted volume, then try again.")
+        if not known:
+            continue
+        expected = {"database": "PG_VERSION", "certificates": "caddy/pki/authorities/local/root.key"}.get(key)
+        if expected and not quiet(["docker", "run", "--rm", "--network", "none", "--user", "0", "--entrypoint", "test",
+                                   "-v", volume["name"] + ":/check:ro", image, "-s", "/check/" + expected]):
+            refuse(f"Storage volume {volume['name']} no longer holds this installation. Check that the right disk is mounted.")
+
+
+def check_database(state, known, host):
+    if not state["storage"]:
+        refuse("Private upload storage is not writable.")
+    if state["database"] == "unreachable":
+        refuse(f"The database at {host} is unreachable or refused the connection. No replacement was created.")
+    if known and state["id"] != known["id"]:
+        refuse(f"The database at {host} is not the one this installation used before. Check the configuration.")
+    if state["database"] == "empty":
+        refuse("The database is empty. For a first installation run scripts/migrate, then start again.")
+    if state["database"] == "incompatible":
+        if state["schema"] < state["expected"]:
+            refuse(f"The database is at schema {state['schema']} and this version needs {state['expected']}. "
+                   'Follow "Schema upgrades" in README.md.')
+        refuse("The database schema differs from this version of PowerAgent.")
+
+
+def main(build):
+    global STARTED
+    if not quiet(["docker", "info"]):
+        refuse("Docker is unavailable to this account.")
+    config = json.loads(run([*COMPOSE, "config", "--format", "json"]))
+    services = config["services"]
+    marker = Path(config["secrets"]["app_password"]["file"]).with_name("installation.json")
+    if not marker.parent.is_dir():
+        refuse(f"Missing private directory {marker.parent}. Unlock its volume or finish the first installation.")
+    known = json.loads(marker.read_text()) if marker.exists() else None
+    check_storage(config, known)
+    if build:
+        subprocess.run([*COMPOSE, "build"], check=True)
+    STARTED = not quiet(["sh", "-c", 'test -n "$(docker compose ps -q)"'])
+    if "db" in services and (problem := bring_up("db")):
+        refuse("The local database did not start.\n" + problem)
+    found = run([*COMPOSE, "run", "--rm", "--no-deps", "-T", "api", "python", "-m", "poweragent.core.readiness"],
+                stderr=subprocess.DEVNULL)
+    if not found:
+        refuse("The built images are older than this code. Run scripts/start --build.")
+    state = json.loads(found)
+    env = services["api"]["environment"]
+    check_database(state, known, env["PGHOST"])
+    if problem := bring_up():
+        refuse("A service did not become ready.\n" + problem)
+    marker.write_text(json.dumps({"id": state["id"]}))
+    marker.chmod(0o600)
+
+    root = run([*COMPOSE, "exec", "-T", "proxy", "cat", "/data/caddy/pki/authorities/local/root.crt"]).decode()
+    certificate = marker.with_name("root.crt")
+    certificate.write_text(root + "\n")
+    print("PowerAgent is running.")
+    proxy = services["proxy"]
+    for port in proxy["ports"]:
+        name = proxy["environment"]["LAN_HOST"] if port["target"] == 444 else "localhost"
+        print(f"  https://{name}:{port['published']}")
+    print(f"Certificate authority {certificate}\n  SHA-256 {hashlib.sha256(ssl.PEM_cert_to_DER_cert(root)).hexdigest()}")
+    status = json.loads(run([*COMPOSE, "exec", "-T", "api", "python", "-c",
+                             "import json; from poweragent.models.runtime import models; print(json.dumps(models.status()))"]))
+    for role, choice in status.items():
+        print(f"  {role}: {choice['provider']} {choice['model'] or 'not configured'} · {choice['status']}")
+    if any(choice["status"] != "available" for choice in status.values()):
+        print("Manual entry, charts and saved history work without the models.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build", action="store_true", help="rebuild the images after a code change")
+    try:
+        main(parser.parse_args().build)
+    except (OSError, subprocess.CalledProcessError) as error:
+        refuse(f"Start failed ({type(error).__name__}). Check Docker and the configuration.")

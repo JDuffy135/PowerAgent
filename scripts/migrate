@@ -1,48 +1,17 @@
 #!/usr/bin/env python3
-"""Offline migration of the local Compose database. Never run on app startup."""
+"""Offline migration of the configured database. Never run on app startup."""
 
 import argparse
 import hashlib
 import json
-import os
-import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-os.chdir(ROOT)
-sys.path.insert(0, str(ROOT / "backend"))
+import database
+from database import COMPOSE, SNAPSHOT, TAKE_SNAPSHOT, host_timezone, psql, run
 from poweragent.core.schema import migrations
-
-COMPOSE = ["docker", "compose"]
-DB = [*COMPOSE, "exec", "-T", "db"]
-SNAPSHOT = (ROOT / "scripts/snapshot.sql").read_text()
-
-
-def run(cmd, **options):
-    return subprocess.run(cmd, check=True, stdout=subprocess.PIPE, **options).stdout.strip()
-
-
-def sql(statement, container=DB):
-    return run([*container, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
-                "-U", "postgres", "-d", "poweragent"], input=statement.encode()).decode()
-
-
-def history():
-    if sql("SELECT to_regclass('public.schema_migrations') IS NULL") == "t":
-        return []
-    return [tuple(line.split("|")) for line in
-            sql("SELECT name, checksum FROM schema_migrations ORDER BY name").splitlines()]
-
-
-def host_timezone():
-    # Ubuntu normally symlinks /etc/localtime to the installed zoneinfo file.
-    zone = str(Path("/etc/localtime").resolve().relative_to("/usr/share/zoneinfo"))
-    if not re.fullmatch(r"[A-Za-z0-9_+/-]+", zone):
-        sys.exit("Cannot determine the Ubuntu host time zone")
-    return zone
 
 
 def verify_dump(directory, image):
@@ -52,7 +21,7 @@ def verify_dump(directory, image):
         cid = run(["docker", "run", "-d", "--rm", "--network", "none", "--log-driver", "none",
                    "-e", f"TZ={host_timezone()}", "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-e", "POSTGRES_DB=poweragent",
                    image]).decode()
-        isolated = ["docker", "exec", "-i", cid]
+        isolated = ["docker", "exec", "-i", "-e", "PGUSER=postgres", "-e", "PGDATABASE=poweragent", cid]
         try:
             for _ in range(60):
                 if subprocess.call([*isolated, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
@@ -61,10 +30,10 @@ def verify_dump(directory, image):
                 time.sleep(1)
             else:
                 sys.exit("Isolated PostgreSQL failed to start")
-            sql("CREATE ROLE poweragent", isolated)
+            psql("CREATE ROLE poweragent", isolated)
             run([*isolated, "pg_restore", "--exit-on-error", "-U", "postgres", "-d", "poweragent"],
                 stdin=dump, stderr=subprocess.DEVNULL)
-            return json.loads(sql("BEGIN; " + SNAPSHOT + "SELECT pg_temp.snapshot(); ROLLBACK;", isolated))
+            return json.loads(psql(TAKE_SNAPSHOT, isolated))
         finally:
             run(["docker", "stop", cid])
 
@@ -96,13 +65,23 @@ def verify_files(directory, files):
 
 
 def migrate(args):
-    config = json.loads(run([*COMPOSE, "config", "--format", "json"]))["services"]
+    config = database.services()
+    server = "db" if "db" in config else "db-admin"
+    if server not in config:
+        sys.exit("No database configured. Check COMPOSE_FILE")
     for service in ("api", "worker"):
         env = config[service]["environment"]
-        if (env["PGHOST"], env["PGPORT"], env["PGDATABASE"]) != ("db", "5432", "poweragent"):
-            sys.exit("Only the configured local Compose database is supported")
+        local = (env["PGHOST"], env["PGPORT"]) == ("db", "5432")
+        same = server == "db-admin" and env["PGHOST"] == config[server]["environment"]["PGHOST"]
+        if env["PGDATABASE"] != "poweragent" or not (local if server == "db" else same):
+            sys.exit("The API and worker must use the database being upgraded")
+    prefix = database.tools()
+
+    def sql(statement):
+        return psql(statement, prefix)
+
     versions = list(migrations())
-    applied = history()
+    applied = database.history(prefix)
     if applied and args.disposable:
         sys.exit("Only a new, empty test installation can be marked disposable")
     target = args.to if args.to is not None else len(versions)
@@ -116,7 +95,7 @@ def migrate(args):
     if run([*COMPOSE, "ps", "-q", "api", "worker", "proxy"]):
         sys.exit("Stop proxy, API and worker before upgrading")
 
-    state = json.loads(sql("BEGIN; " + SNAPSHOT + "SELECT pg_temp.snapshot(); ROLLBACK;"))
+    state = json.loads(sql(TAKE_SNAPSHOT))
     if not applied and state:
         sys.exit("Unversioned tables found. Refusing to initialize")
     files = uploads()
@@ -134,7 +113,7 @@ def migrate(args):
         if not args.verified_copy:
             sys.exit("Populated database or private storage requires --verified-copy DIR")
         verify_files(args.verified_copy, files)
-        if verify_dump(args.verified_copy, config["db"]["image"]) != state:
+        if verify_dump(args.verified_copy, config[server]["image"]) != state:
             sys.exit("Restored copy differs from the source. Migration refused")
         if uploads() != files:
             sys.exit("Private storage changed during verification")

@@ -43,7 +43,8 @@ def interpretation(account, data, old):
     lines = turn["reply"]["lines"] + turn["reply"]["evidence"]
     check(data.line < len(lines) and lines[data.line].get("inference"))
     statement = lines[data.line]["text"]
-    plan = turn["plan"]
+    # A passage quoted in the statement leaves with its record. See delete_source.
+    plan = {**turn["plan"], "quotes": [s["id"] for s in lines[data.line]["sources"]]}
     links = memory.links_for(turn["reply"])
     stamp = memory.version(account, plan, links)
     check(stamp and stamp == turn["evidence_version"], "Evidence changed. Run again first.", 409)

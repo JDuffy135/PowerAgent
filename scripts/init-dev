@@ -2,13 +2,20 @@
 # Explicit first install only. Normal startup must never replace missing volumes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-private=${PRIVATE_DIR:-.private}
-project=$(docker compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')
+# Compose resolves .env, so these match what the services will use.
+{ read -r project; read -r private; read -r storage; } < <(docker compose config --format json | python3 -c '
+import json, os, sys
+config = json.load(sys.stdin)
+print(config["name"], os.path.dirname(config["secrets"]["app_password"]["file"]), config.get("x-storage") or "", sep="\n")')
 docker info >/dev/null
-volumes=("${project}_database" "${project}_uploads" "${project}_certificates")
-for volume in "${volumes[@]}"; do
-  if docker volume inspect "$volume" >/dev/null 2>&1; then
-    echo "Refusing to initialize over existing volume $volume" >&2
+if [[ -n "$storage" ]] && ! mountpoint -q "$storage"; then
+  echo "STORAGE_DIR $storage is not mounted. Unlock and mount the encrypted volume first" >&2
+  exit 1
+fi
+names=(database uploads certificates)
+for name in "${names[@]}"; do
+  if docker volume inspect "${project}_$name" >/dev/null 2>&1 || [[ -n "$storage" && -e "$storage/$name" ]]; then
+    echo "Refusing to initialize over existing volume ${project}_$name" >&2
     exit 1
   fi
 done
@@ -20,6 +27,12 @@ for secret in admin_password app_password; do
   # The enclosing directory remains accessible only to its owner.
   chmod 444 "$private/$secret"
 done
-for volume in "${volumes[@]}"; do
-  docker volume create "$volume"
+for name in "${names[@]}"; do
+  options=()
+  if [[ -n "$storage" ]]; then
+    # Docker refuses to start a container while the directory is missing, for example before unlocking.
+    mkdir "$storage/$name"
+    options=(--opt type=none --opt o=bind --opt "device=$storage/$name")
+  fi
+  docker volume create "${options[@]}" "${project}_$name"
 done

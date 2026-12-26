@@ -11,6 +11,7 @@ docker info
 docker compose config --quiet
 scripts/smoke
 scripts/test-db
+scripts/test-deployment
 ```
 
 The smoke test creates a random Compose project, loopback port, credentials and volumes. It checks the frontend bundle, API, accounts, manual workflows during a model outage, provider notices, the internal worker and PostgreSQL. It recreates the containers and checks the same database cluster, uploaded probe and certificate authority. It removes its own containers, project images and volumes on exit. Run `POWERAGENT_CHECK_MODELS=1 scripts/smoke` to also download disposable small models and exercise both chat roles and embeddings on networks without internet egress.
@@ -19,6 +20,8 @@ The Chat portion of smoke uses controlled replies by default. For five independe
 
 The database suite uses a second independent project. It tests upgrades, a real isolated restore, failure and rollback paths, ownership, revisions and quantity precision. Expected refusals include a deliberately conflicting table and a changed migration checksum.
 
+The deployment suite uses a third project and this PC's own network address. It checks the start refusals, client restriction, certificate name, a stop during a save, locked or replaced storage, a move to a second PostgreSQL server over TLS, its disconnection, and the logs. It publishes two temporary ports on that address while it runs.
+
 Run `npm ci && npm test` in [frontend](frontend/) with Node 22 to build and test authentication, keyboard navigation, draft and filter retention, setup transitions and session isolation in jsdom. The smoke suite exercises the real API and cookies over trusted HTTPS.
 
 ## Where the code lives
@@ -26,7 +29,7 @@ Run `npm ci && npm test` in [frontend](frontend/) with Node 22 to build and test
 | Folder | Contents |
 | --- | --- |
 | [backend/poweragent](backend/poweragent/) | The Python package. `api.py` and `worker.py` are the two entry points. |
-| `core` | Database readiness, schema checks and unit conversion |
+| `core` | Database readiness, schema checks, private logs and unit conversion |
 | `accounts` | Sign-in, sessions and Profile |
 | `training` | Exercise library, blocks and phases |
 | `records` | Manual workouts, body and nutrition entry, corrections and deletion |
@@ -40,41 +43,106 @@ Run `npm ci && npm test` in [frontend](frontend/) with Node 22 to build and test
 | [frontend/public](frontend/public/) | The HTML page and styles |
 | [frontend/tests](frontend/tests/) | Browser component tests |
 | [tests](tests/) | Python checks used by the scripts |
-| [scripts](scripts/) | Installation, migration, account and test commands |
+| [scripts](scripts/) | Installation, start and stop, migration, database move, account and test commands. `database.py` is their shared database access. |
+| `compose*.yaml` | `compose.yaml` holds the application. Add `override` for the local database or `remote-db` for a separate one, then `lan` for home network access and `hosted` for OpenAI. |
+| [frontend/Caddyfile](frontend/Caddyfile) | HTTPS on this PC. `lan.caddy` adds the home network site. |
 
 Import backend modules by their full path, such as `from poweragent.core.units import METRIC`. The container images copy the whole `poweragent` and `src` folders, so a new file needs no Dockerfile change.
 
-## Keep a development installation
+## Install on Ubuntu
+
+For a first installation, decide on [encrypted storage](#encrypted-storage) before running these commands. Moving an existing installation onto it later is a manual job.
 
 ```sh
 # Once, in a fresh workspace
 cp .env.example .env
 scripts/init-dev
-docker compose build api
+docker compose build
 docker compose up -d --wait db
 scripts/migrate
-docker compose up -d --build --wait
-docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > .private/root.crt
-curl --cacert .private/root.crt https://localhost:8443/api/health
+scripts/start
 ```
 
-The API returns `{"status":"ok"}`. For browser testing trust only the exported public root in a dedicated development browser profile, then open [PowerAgent](https://localhost:8443). Adjust the port if you changed HTTPS_PORT. Keep the CA private key in the certificates volume. Never bypass certificate verification.
+`scripts/init-dev` creates the credentials and the `poweragent_database`, `poweragent_uploads` and `poweragent_certificates` volumes, and refuses to run over existing ones. Never use it to recover existing data. Next, [provision the models](#model-configuration-on-ubuntu) and [create an account](#local-accounts).
+
+### Start and stop
 
 ```sh
-docker compose ps
-docker compose down
-docker compose up -d --wait
+scripts/start
+scripts/stop
 ```
 
-Use `--build` again after code changes. Stop with `docker compose down`. Keep the same project name, owner-only `.private` directory and external volumes. The default volumes are `poweragent_database`, `poweragent_uploads` and `poweragent_certificates`. Normal startup requires all three. If any are missing, check the Docker context and storage before continuing. Never initialize a replacement to recover existing data.
+Nothing starts by itself after a reboot. `scripts/start` first checks that the storage, database and schema are the ones this installation used last time. It stops with a reason if a volume is locked, missing, empty or replaced, or if the database is unreachable, and never creates a replacement. On success it prints the addresses and model status, and saves the public certificate to `root.crt` in the private directory. An unavailable model does not block the start.
 
-Caddy serves local assets and proxies only the API. Only loopback HTTPS is published. The local database comes from the default Compose override. The backend network is internal. Remote database connectivity, encrypted deployment storage and trusted home-network access remain for later deployment work. See the [design index](Table-of-Contents.md) and [phase tracker](STATUS.md).
+`scripts/stop` lets an active save finish, then stops the workers and finally the local database. Storage stays in place. An interrupted answer in Chat waits for **Retry**. Use `scripts/start --build` after a code change. If the change includes a migration, follow [Schema upgrades](#schema-upgrades) first.
+
+Caddy serves the application and proxies only the API. Without further configuration only `https://localhost:8443` on Ubuntu is published. The database, worker and models are never published.
+
+### Open PowerAgent from the Mac
+
+1. Give the Ubuntu PC a fixed address in your router (a DHCP reservation), and one for the Mac. Find the PC's name with `hostname`. macOS resolves `that-name.local` when `avahi-daemon` is running on Ubuntu, which is the desktop default.
+2. Set these in `.env`, then run `scripts/start`. `LAN_CLIENTS` accepts several addresses or ranges separated by spaces. Other devices are disconnected without an answer.
+
+   ```sh
+   COMPOSE_FILE=compose.yaml:compose.override.yaml:compose.lan.yaml
+   LAN_ADDRESS=192.168.1.20
+   LAN_HOST=that-name.local
+   LAN_CLIENTS=192.168.1.30/32
+   ```
+
+3. Copy `.private/root.crt` to the Mac, by USB drive or `scp`. This is the public certificate. Keep the rest of `.private` and the certificates volume on Ubuntu.
+4. Open it in **Keychain Access**, add it to the **System** keychain, open the certificate and choose **Always Trust** under **Trust**. Compare its SHA-256 fingerprint with the one `scripts/start` prints.
+5. Open the second address that `scripts/start` prints. There must be no certificate warning. If there is one, stop and recheck steps 2 to 4 instead of bypassing it.
+
+For the browser on Ubuntu, import the same file as an authority in the browser's certificate settings. Whoever holds the private key of this authority can impersonate sites to browsers that trust it, so remove the certificate from both computers when you retire the installation.
+
+Docker publishes ports [ahead of UFW rules](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw). The single published address and `LAN_CLIENTS` are what restrict access. Do not forward the port in your router.
+
+### Encrypted storage
+
+Docker keeps volumes under `/var/lib/docker`. If the Ubuntu disk was not encrypted during installation, put the personal data on an encrypted volume. This example uses an unused partition. **`luksFormat` erases it**, so check the device name first with `lsblk`.
+
+```sh
+sudo cryptsetup luksFormat /dev/DEVICE
+sudo cryptsetup open /dev/DEVICE poweragent
+sudo mkfs.ext4 /dev/mapper/poweragent
+sudo mkdir -p /mnt/poweragent
+sudo mount /dev/mapper/poweragent /mnt/poweragent
+sudo chown "$USER" /mnt/poweragent
+```
+
+Before `scripts/init-dev`, set `STORAGE_DIR=/mnt/poweragent` and `PRIVATE_DIR=/mnt/poweragent/private` in `.env`. The database, uploads, certificates and credentials then live on that volume. Model files stay in Docker's own storage because they hold no personal data. Container logs also stay there and are written without personal text.
+
+After each reboot, unlock it before starting:
+
+```sh
+sudo cryptsetup open /dev/DEVICE poweragent
+sudo mount /dev/mapper/poweragent /mnt/poweragent
+scripts/start
+```
+
+If you forget, `scripts/start` reports the missing directory and writes nothing. After `scripts/stop` you can lock it again with `sudo umount /mnt/poweragent` and `sudo cryptsetup close poweragent`. Memory can still be written to an unencrypted swap partition or a hibernation image. Only encrypting the whole disk covers those.
+
+### Use a separate database machine
+
+The other machine needs PostgreSQL 17 with the same pgvector major version, an empty database named `poweragent`, and an administrator role. In `postgresql.conf` enable `ssl` with a certificate for the name you will use. In `pg_hba.conf` accept only this PC and only over TLS:
+
+```
+hostssl poweragent postgres,poweragent 192.168.1.20/32 scram-sha-256
+```
+
+1. Save the certificate authority that signed the server certificate as `database_ca.crt` in the private directory. Set the administrator password on the new server to the content of `admin_password`, or set `DATABASE_ADMIN` in `.env` if the role is not `postgres`.
+2. Add `PGHOST` (the name in the certificate), `PGPORT` and `DATABASE_ADDRESS` (its private address) to `.env`. Leave `COMPOSE_FILE` unchanged for now.
+3. Run `scripts/stop`, then `scripts/move-database`. It copies the history, compares every table, and signs in as PowerAgent over verified TLS. Only then does it close the local copy to PowerAgent. If anything fails before that, the local database stays in use. Remove the lines from step 2 and start again.
+4. In `COMPOSE_FILE`, replace `compose.override.yaml` with `compose.remote-db.yaml` and run `scripts/start`.
+
+If the connection drops, requests report that the database is unavailable and recover when it returns. `scripts/account` and `scripts/migrate` use the configured database. For the manual copy before an upgrade, replace `docker compose exec -T db` with `docker compose run --rm --no-deps -T db-admin`. The local copy stays in its volume until you delete it.
 
 ## Local accounts
 
 After migrating and starting the stack, run `scripts/account invite` on Ubuntu for each lifter, including the first. Share the printed code privately. It expires after seven days. Select **Create account** in the browser, enter the invitation and choose credentials. Usernames are case-insensitive, stored lowercase and accept 1–64 ASCII letters, digits, dots, hyphens or underscores. Passwords must contain 15–256 characters. After registering, enter your date of birth, gender, height, initial bodyweight and preferred display units. The first weigh-in defaults to your signup date. You can enter an earlier measurement date and return to any optional section later from Profile.
 
-Use `scripts/account reset USERNAME` after confirming the lifter’s identity. A fresh code supersedes the previous reset code and expires after 15 minutes. Select **Reset password** and enter the code, username and replacement password. A successful reset ends all sessions for that account and preserves its history. Keep codes out of logs and shell arguments. These host commands use the local Compose database. No browser can issue codes.
+Use `scripts/account reset USERNAME` after confirming the lifter’s identity. A fresh code supersedes the previous reset code and expires after 15 minutes. Select **Reset password** and enter the code, username and replacement password. A successful reset ends all sessions for that account and preserves its history. Keep codes out of logs and shell arguments. These host commands use the configured database. No browser can issue codes.
 
 Sessions last 12 hours. Sign-out revokes the current session. If the connection drops, retry sign-out before leaving a shared computer. Five failed attempts for a username block further attempts until the five-minute window ends.
 
@@ -97,10 +165,11 @@ docker run --rm -d --name poweragent-model-setup -e OLLAMA_NO_CLOUD=1 \
 docker exec poweragent-model-setup ollama pull qwen3:4b
 docker exec poweragent-model-setup ollama pull nomic-embed-text:latest
 docker stop poweragent-model-setup
-docker compose --profile models up -d --build --wait
 ```
 
-Use the IDs from your `.env` and pull each distinct local model while the private Ollama service is stopped. With a custom project name, use its corresponding `_model_files` volume. For normal local use, retain the downloaded models and start and stop with `docker compose --profile models up -d --wait` and `docker compose --profile models down`.
+Uncomment `COMPOSE_PROFILES=models` in `.env` so that `scripts/start` includes the runtime, then run it.
+
+Use the IDs from your `.env` and pull each distinct local model while the private Ollama service is stopped. With a custom project name, use its corresponding `_model_files` volume. Keep the downloaded models. After that, no internet connection is needed.
 
 To reuse a host runtime, omit the profile and set `OLLAMA_URL` to its private HTTP address reachable by the API and worker. Bind the runtime to an interface restricted to those services. Enable `OLLAMA_NO_CLOUD=1` and disable `OLLAMA_DEBUG_LOG_REQUESTS`. PowerAgent verifies local-only mode and the model's capability before sending content. The runtime must support the Ollama status API included in the pinned version.
 
@@ -108,12 +177,7 @@ To reuse a host runtime, omit the profile and set `OLLAMA_URL` to its private HT
 
 After selecting `openai` and its model ID for a role, save the provider key in `.private/openai_api_key`, within the owner-only `.private` directory. The mounted file needs to be readable by the application container's UID 10001. With Compose's file bind mount, use the same file permissions as the `app_password` created by `scripts/init-dev`. Keep the key out of `.env`, process arguments and shell history.
 
-```sh
-docker compose -f compose.yaml -f compose.override.yaml -f compose.hosted.yaml \
-  --profile models up -d --build --wait
-```
-
-Use the same Compose files for subsequent restarts and omit the hosted override when returning to local operation. The override gives the API and worker outbound access to the configured OpenAI route. An inference failure always returns an error for the selected role. The operator and analyst remain independent and embeddings stay local.
+Add `:compose.hosted.yaml` to the end of `COMPOSE_FILE` in `.env` and run `scripts/start`. Omit the hosted override when returning to local operation. The override gives the API and worker outbound access to the configured OpenAI route. An inference failure always returns an error for the selected role. The operator and analyst remain independent and embeddings stay local.
 
 Model status and provider notices are available in the browser. Text preview can request an operator suggestion for selected passages. Review and saving work when inference is unavailable.
 
@@ -232,7 +296,7 @@ Send writes from the same HTTPS origin with the `X-PowerAgent: 1` header. Do not
 
 ## Schema upgrades
 
-Run commands from the repository root on the Ubuntu host. The migration tool supports the local Compose database. Normal startup checks the migration history, required tables and extension. It never applies schema changes.
+Run commands from the repository root on the Ubuntu host. The migration tool uses the configured database. Normal startup checks the migration history, required tables and extension. It never applies schema changes.
 
 For a Phase 01 installation with an empty database, keep its credentials and volumes. Start with the following commands. When upgrading a later installation, first let any active work reach a saved point. Keep all writers stopped until the upgrade finishes.
 
@@ -260,7 +324,7 @@ printf 'Manual copy saved in %s\n' "$copy"
 
 With the same shell variable, run `scripts/migrate --verified-copy "$copy"` only for a trusted dump you made. Before applying SQL the command restores the dump in a temporary PostgreSQL container with no network or host mounts. It compares the contents of every public table, including the source migration ledger, against the paused source. It checks pending upload references and compares private file contents. A missing, unusable or stale copy blocks the upgrade. Correct the problem and retry with a fresh copy. Keep the original installation intact.
 
-The runner records the verified source version in the migration ledger. All pending SQL and ledger entries commit together. On success, run `docker compose up -d --build --wait` and recheck health before resuming work. A normal restart or a build with no new migrations requires no copy.
+The runner records the verified source version in the migration ledger. All pending SQL and ledger entries commit together. On success, run `scripts/start --build` before resuming work. A normal restart or a build with no new migrations requires no copy.
 
 ### Adding a migration
 

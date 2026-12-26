@@ -1,0 +1,6 @@
+# Published on the home network by compose.lan.yaml. The loopback site is separate.
+https://{$LAN_HOST}:444 {
+	@stranger not remote_ip {$LAN_CLIENTS}
+	abort @stranger
+	import app
+}

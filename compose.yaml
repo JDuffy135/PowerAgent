@@ -1,6 +1,13 @@
 name: poweragent
+x-storage: ${STORAGE_DIR-}
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: {max-size: 5m, max-file: "3"}
 
 x-backend: &backend
+  <<: *logging
   build: ./backend
   environment:
     OPERATOR_MODE: ${OPERATOR_MODE:-local}
@@ -32,6 +39,7 @@ x-health: &health
 
 services:
   proxy:
+    <<: *logging
     build: ./frontend
     ports:
       - "127.0.0.1:${HTTPS_PORT:-8443}:443"
@@ -49,7 +57,9 @@ services:
 
   api:
     <<: *backend
-    command: uvicorn poweragent.api:app --host 0.0.0.0 --port 8000 --no-access-log
+    command: uvicorn poweragent.api:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-graceful-shutdown 30
+    # Let an active save commit or roll back before the container is killed.
+    stop_grace_period: 45s
     healthcheck:
       <<: *health
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=4)"]
@@ -63,6 +73,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8001/health', timeout=4)"]
 
   ollama:
+    <<: *logging
     profiles: [models]
     image: ollama/ollama:0.31.1@sha256:f1a705f2bd113fb8d15f85f7c217f0dc5f6bebda6b0cc42b82c3ad165ffcb9dc
     environment:

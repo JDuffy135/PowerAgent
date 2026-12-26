@@ -174,6 +174,31 @@ def meanings(c, other):
     assert not c.use("search/recall", dict(exercise_id=bench))["preferred"]
 
 
+def quoted_source(c):
+    """Permanent deletion also reaches an inference that quotes the record and replies repeating it."""
+    bench = lifts(c)["bench"]
+    key = c.log("2026-11-16", lift(bench, done(150), notes="Wasnt feeling particularly sexy, synthetic zebrafinch"))
+    everywhere = ["memories", "conversations", "training_notes"]
+    c.settled()
+    reply = ask(c, "Search notes for fatigue on 2026-11-16", fresh=True)
+    turn, lines = c.use("chat")[-1], reply["lines"] + reply["evidence"]
+    line = next(i for i, x in enumerate(lines) if x.get("inference"))
+    action(c, "remember", request_id=turn["id"], line=line)
+    assert "zebrafinch" in str(ask(c, "What conclusions did we save?", fresh=True))
+    repeated = c.use("chat")[-1]
+    path = "sources/workouts/" + key
+    draft = dict(action="delete", revision=c.use(path)["revision"])
+    plan = c.use(path + "/preview", draft)
+    c.use(path + "/save", dict(draft=draft, token=plan["token"], submission_id=str(uuid4())))
+    assert "zebrafinch" not in str(c.use("chat/memories"))
+    for request in (turn, repeated):
+        saved = c.use("chat/" + request["id"])
+        assert saved["status"] == "outdated" and "zebrafinch" not in str(saved)
+    assert not c.find('"zebrafinch"', sources=everywhere)["total"]
+    assert "zebrafinch" not in str(ask(c, "What conclusions did we save?", fresh=True))
+    print("A20 deletion through a saved inference and its replies passed", flush=True)
+
+
 def verify_memory(request, host, sql):
     service = Embeddings(host)
     service.start()
@@ -200,6 +225,7 @@ def verify_memory(request, host, sql):
         if not LIVE:
             approval = signup(request, host, "memory-approval")
             deferred_review(approval)
+            quoted_source(signup(request, host, "memory-quotes"))
             ask(approval, "I'll try pushdowns once a week.", fresh=True)
             ask(approval, "I stopped doing pushdowns.")
             assert one(approval, "decision")["status"] == "historical"

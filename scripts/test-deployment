@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Exercise home network access, storage checks, a separate database and private logs in a disposable project.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+mkdir "$tmp/bin" "$tmp/storage"
+# Pretend that a plain directory is the unlocked volume. Nothing else is replaced.
+printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/mountpoint"
+chmod +x "$tmp/bin/mountpoint"
+export PATH="$tmp/bin:$PATH" STORAGE_DIR="$tmp/storage" PRIVATE_DIR="$tmp/storage/private"
+export COMPOSE_PROJECT_NAME="pa-deploy-$(openssl rand -hex 8)" COMPOSE_PROFILES=
+export COMPOSE_FILE=compose.yaml:compose.override.yaml:compose.lan.yaml
+export OPERATOR_PROVIDER=ollama ANALYST_PROVIDER=ollama OPERATOR_MODEL=synthetic ANALYST_MODEL=synthetic
+export EMBEDDING_MODEL=synthetic OLLAMA_URL=http://ollama:11434
+export HTTPS_PORT=0 PGHOST=db PGPORT=5432 PGSSLMODE=disable
+export LAN_ADDRESS=${LAN_ADDRESS:-$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')}
+export LAN_HOST=poweragent.test LAN_CLIENTS=192.0.2.0/24
+
+cleanup() {
+  local image="$COMPOSE_PROJECT_NAME-api"
+  docker rm -fv "$COMPOSE_PROJECT_NAME-remote" "$COMPOSE_PROJECT_NAME-models" >/dev/null 2>&1 || true
+  docker compose --profile '*' down >/dev/null 2>&1 || true
+  # Files written by the containers belong to other users.
+  docker run --rm --user 0 -v "$tmp:/tmp/work" "$image" sh -c 'rm -rf /tmp/work/*' || true
+  docker compose down --rmi local >/dev/null 2>&1 || true
+  docker image rm "$image" "$COMPOSE_PROJECT_NAME-worker" "$COMPOSE_PROJECT_NAME-proxy" >/dev/null 2>&1 || true
+  for suffix in database uploads certificates; do
+    docker volume rm "${COMPOSE_PROJECT_NAME}_$suffix" >/dev/null 2>&1 || true
+  done
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+python3 tests/deployment_checks.py "$tmp"

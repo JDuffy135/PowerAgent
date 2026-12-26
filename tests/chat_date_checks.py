@@ -26,6 +26,35 @@ class Calendar(unittest.TestCase):
         self.assertEqual(dates("past month", date(2024, 3, 31))[0], date(2024, 3, 1))
         self.assertIsNone(dates("program week 3", anchor))
 
+    def test_dates_without_a_year(self):
+        def read(text, today=date(2027, 1, 5)):
+            return tuple(str(day) if day else None for day in dates(text, today))
+        for text, first, last in (
+            ("What did I bench on Dec 15?", "2026-12-15", "2026-12-15"),
+            ("holds from Nov 20 through Jan 3", "2026-11-20", "2027-01-03"),
+            ("Nov 20 through Dec 5, 2026", "2026-11-20", "2026-12-05"),
+            ("Dec 28, 2026 to Jan 2", "2026-12-28", "2027-01-02"),
+            ("since November 1", "2026-11-01", "2027-01-05"),
+            ("as of 12/15", None, "2026-12-15"),
+            ("on Feb 29", "2024-02-29", "2024-02-29"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(read(text), (first, last))
+        december = date(2026, 12, 26)
+        self.assertEqual(read("Dec 1 through Dec 31", december), ("2026-12-01", "2026-12-31"))
+        self.assertEqual(read("through Dec 31", december), (None, "2026-12-31"))
+        self.assertEqual(read("on Dec 24", december), ("2026-12-24", "2026-12-24"))
+        for text in ("Feb 30", "13/40"):
+            with self.assertRaises(ValueError):
+                dates(text, december)
+
+    def test_experiment_across_new_year(self):
+        discussed, today = date(2026, 12, 26), date(2027, 2, 10)
+        self.assertEqual(experiment_window("pushdowns starting January 4", discussed, today, []),
+                         (date(2027, 1, 4), today, None))
+        self.assertEqual(experiment_window("pushdowns from Jan 4 to Jan 31", discussed, today, []),
+                         (date(2027, 1, 4), date(2027, 1, 31), None))
+
     def test_experiment_window(self):
         discussed, today = date(2026, 12, 5), date(2027, 2, 10)
         jan = dict(starts_on=date(2027, 1, 1), ends_on=date(2027, 1, 31))

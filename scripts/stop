@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Stop accepting requests first, then the API and worker, and the local database last. Storage stays in place.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+docker compose --profile '*' down

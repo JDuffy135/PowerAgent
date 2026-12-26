@@ -458,13 +458,16 @@ def delete_source(account, kind, key, original, sources):
     # meaning, pin or decision can stand without that occurrence.
     db.execute("""DELETE FROM memories WHERE user_id=%s AND kind='correction'
         AND evidence->0->>'id'=%s""", (owner, str(key)))
+    # An inference that quotes this record goes with it, and so do replies that repeated it.
+    quoting = [found for found, in db.execute("""DELETE FROM memories WHERE user_id=%s
+        AND kind='interpretation' AND scope->'quotes' ? %s RETURNING id""", (owner, str(key)))]
     db.execute("""UPDATE memories SET status='needs_review' WHERE user_id=%s AND kind='interpretation'
         AND EXISTS (SELECT FROM jsonb_array_elements(evidence) s WHERE s->>'id'=%s)""", (owner, str(key)))
     # Retire dependent replies atomically. A future follow-up uses only the scope.
     db.execute("""
         UPDATE chat_requests SET reply=NULL,status='outdated'
-        WHERE user_id=%s AND %s=ANY(dependencies)
-    """, (owner, key))
+        WHERE user_id=%s AND dependencies && %s
+    """, (owner, [key, *quoting]))
     comparable = [{"excerpt": item["excerpt"], "original_date": item["original_date"]} for item in sources]
     comparable.append(without_ids(original))
     db.execute(f"""

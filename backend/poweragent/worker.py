@@ -1,9 +1,9 @@
 """Internal readiness listener and the background search index."""
 
-import logging
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
 
+from poweragent.core import diagnostics
 from poweragent.core.readiness import ready
 from poweragent.search import index
 
@@ -21,7 +21,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    diagnostics.configure()
     # Exiting mid-batch is safe. Unindexed notes are picked up at the next start.
     Thread(target=index.run, args=(Event(),), daemon=True).start()
     with ThreadingHTTPServer(("0.0.0.0", 8001), Handler) as server:

@@ -1,0 +1,10 @@
+# Opt in to browser access from permitted devices on the home network.
+services:
+  proxy:
+    environment:
+      LAN_CONFIG: /etc/caddy/lan.caddy
+      LAN_HOST: ${LAN_HOST:?Set LAN_HOST to the name the browsers open}
+      LAN_CLIENTS: ${LAN_CLIENTS:?Set LAN_CLIENTS to the permitted addresses}
+    ports:
+      # One private address of this PC. Never 0.0.0.0, which would also cover other networks.
+      - "${LAN_ADDRESS:?Set LAN_ADDRESS to the private address of this PC}:${HTTPS_PORT:-8443}:444"

@@ -9,7 +9,7 @@ from pydantic import Field
 from poweragent.accounts.auth import Owner, ExpectedAccount
 from poweragent.chat import manage, memory
 from poweragent.chat.selection import Input, Reference, chart, resolve
-from poweragent.chat.workflow import GENERATION, run
+from poweragent.chat.workflow import GENERATION, RUNNING, run
 from poweragent.training.periods import permitted, rows
 
 router = APIRouter(prefix="/api/chat")
@@ -30,8 +30,8 @@ class Submission(Input):
 def turns(account, key=None, conversation=None):
     account.db.execute("""
         UPDATE chat_requests SET status='stopped' WHERE user_id=%s AND status='active'
-        AND (generation<>%s OR submitted < clock_timestamp() - interval '15 minutes')
-    """, (account.user_id, GENERATION))
+        AND (generation<>%s OR NOT id=ANY(%s) OR submitted < clock_timestamp() - interval '15 minutes')
+    """, (account.user_id, GENERATION, list(RUNNING)))
     return rows(account, """SELECT id,conversation_id,question,anchor,selection,status,plan,reply,excluded,submitted
         FROM chat_requests WHERE user_id=%s AND (%s::uuid IS NULL OR id=%s) AND
         (%s::uuid IS NULL OR conversation_id=%s) ORDER BY submitted,id""", (key, key, conversation, conversation))
@@ -155,5 +155,6 @@ def submit(data: Submission, background: BackgroundTasks, account: Owner, expect
             account.db.execute("UPDATE chat_requests SET status='complete',reply=%s WHERE user_id=%s AND id=%s",
                                (Jsonb(reply), account.user_id, data.id))
             return public(turns(account, data.id)[0])
+    RUNNING.add(data.id)
     background.add_task(run, account.user_id, expected, data.id)
     return public(turns(account, data.id)[0])

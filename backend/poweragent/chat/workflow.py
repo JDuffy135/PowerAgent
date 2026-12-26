@@ -20,6 +20,7 @@ from poweragent.training.periods import permitted, rows
 
 # The Compose API runs a single process. A new instance never restarts an old generation.
 GENERATION = uuid4()
+RUNNING = set()  # Requests this process is still answering. Losing the database can end one early.
 log = logging.getLogger("poweragent.chat")
 
 
@@ -273,3 +274,5 @@ def run(owner, expected, key):
         log.warning("chat_stopped id=%s category=%s", key, type(exc).__name__)
         with owned(owner) as account:
             finish(account, job, "stopped")
+    finally:
+        RUNNING.discard(key)

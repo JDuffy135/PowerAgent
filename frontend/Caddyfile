@@ -1,17 +1,26 @@
 {
 	admin off
+	# Caddy would otherwise serve the application before refusing an unlisted device.
+	order abort first
 	auto_https disable_redirects
 	skip_install_trust
+	# Browsers send no server name when the address is an IP.
+	default_sni {$LAN_HOST:localhost}
 	log {
 		exclude http.log.error
 	}
 }
 
-https://localhost {
+(app) {
 	tls internal
 	header X-Frame-Options DENY
+	header X-Content-Type-Options nosniff
 	header Referrer-Policy no-referrer
 	header ?Cache-Control no-store
+	# Room for the largest text import after JSON escaping.
+	request_body {
+		max_size 16MB
+	}
 	handle /api/* {
 		reverse_proxy api:8000
 	}
@@ -20,3 +29,9 @@ https://localhost {
 		file_server
 	}
 }
+
+https://localhost {
+	import app
+}
+
+import {$LAN_CONFIG:/etc/caddy/none/*}

@@ -3,6 +3,12 @@ services:
   db:
     image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
     networks: [private]
+    # Database errors can quote rows and parameters. Keep startup, shutdown and fatal messages only.
+    command: postgres -c log_min_messages=log -c log_min_error_statement=panic -c log_error_verbosity=terse
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: "3"}
     environment:
       POSTGRES_DB: poweragent
       POSTGRES_PASSWORD_FILE: /run/secrets/admin_password

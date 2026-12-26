@@ -134,7 +134,7 @@ PowerAgent's [local model setup](../../README.md#model-configuration-on-ubuntu) 
 | Search indexes and caches | Treat them as rebuildable. Check the current owner, source revision, and availability before returning any result. A stale index cannot make removed material eligible again. |
 | Operational logs | Record time, operation, non-content request ID, duration, outcome, and error category. Exclude filenames, excerpts, prompts, replies, profile fields, access tokens, and secret values. Apply the same exclusions to proxy, model, and worker logs using [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude). |
 
-Restrict access to data directories, database storage, and temporary files. Use encrypted storage for persistent personal data. Document how the owner unlocks protected storage after a reboot. If the expected volume is missing, report it and stop before writing to a new, empty directory.
+Restrict access to data directories, database storage, and temporary files. Use encrypted storage for persistent personal data. The owner may accept unencrypted storage for a household PC and record that choice. Document how the owner unlocks protected storage after a reboot. If the expected volume is missing, report it and stop before writing to a new, empty directory.
 
 ## On-demand operation
 
@@ -157,6 +157,8 @@ The owner can leave PowerAgent off between sessions. No application services or 
 | Deferred review | Reopen outstanding questions under **Unresolved items** with their retained excerpts. |
 | [Interrupted Chat request](../04-analysis-and-conversation/Assistant-Workflows.md#interrupted-chat-requests) | Show the completed answer if available. If generation stopped, show the question and wait for **Retry**. |
 | Unsaved form input | Only confirmed saves and explicitly persisted workflow state are guaranteed across shutdown. |
+
+[The setup guide](../../README.md#install-on-ubuntu) gives the start, stop, Mac, encrypted storage and separate database commands. A start compares the database with the one used last time and refuses a different one. Nothing starts automatically after a reboot. When storage is encrypted separately from the system disk, the owner unlocks it before each start.
 
 ### Storage loss
 
