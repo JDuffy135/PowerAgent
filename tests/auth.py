@@ -18,6 +18,7 @@ from body_checks import verify_body_entry
 from source_checks import verify_sources
 from preview_checks import verify_previews
 from import_checks import verify_imports, resume_import
+from import_challenge_checks import verify_challenges, resume_challenges
 from analytics_checks import verify_analytics, resume_analytics
 from search_checks import verify_search, resume_search
 from chat_checks import verify_chat, resume_chat
@@ -139,7 +140,7 @@ with contextmanager(signed_in)(request) as account:
 
 
 if stage == "restart":
-    a, b, revoked, period_state, workout_state, body_state, source_state, import_state, analytics_state, search_state, chat_state, memory_state, local_revision, beta_login = json.loads(state.read_text())
+    a, b, revoked, period_state, workout_state, body_state, source_state, import_state, challenge_state, analytics_state, search_state, chat_state, memory_state, local_revision, beta_login = json.loads(state.read_text())
     alpha_types = ["workouts", "nutrition", "bodyweight", "measurements"]
     a_notices = session(a, "alpha", alpha_types)["modelNotices"]
     request("logout", {}, b)
@@ -194,6 +195,7 @@ if stage == "restart":
     assert request("profile", cookie=body_cookie, account="body-alpha")["current_weight"]["id"] == weight_id
     source_cookie, deleted_source = source_state
     resume_import(request, import_state)
+    resume_challenges(request, challenge_state)
     resume_analytics(request, analytics_state)
     resume_search(request, sql, search_state)
     resume_chat(request, chat_state)
@@ -296,9 +298,10 @@ workout_state = verify_workouts(request, host, sql, a)
 body_state = verify_body_entry(request, host, sql, b)
 source_state = verify_sources(request, host, sql, b)
 import_state = verify_imports(request, host, sql, b)
+challenge_state = verify_challenges(request, host, sql, b)
 analytics_state = verify_analytics(request, host, sql, b)
 search_state = verify_search(request, host, sql, b)
 chat_state = verify_chat(request, host, sql, b)
 memory_state = verify_memory(request, host, sql)
-state.write_text(json.dumps([a, b, revoked, period_state, workout_state, body_state, source_state, import_state, analytics_state, search_state, chat_state, memory_state,
+state.write_text(json.dumps([a, b, revoked, period_state, workout_state, body_state, source_state, import_state, challenge_state, analytics_state, search_state, chat_state, memory_state,
                              disclosure["revision"], beta]))

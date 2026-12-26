@@ -132,4 +132,11 @@ def verify_setup(request, sql, alpha, beta):
         "Low-bar squat", "Bench press", "Conventional deadlift"]
     assert selected["competition_lifts"][1] == other["competition_lifts"][0]
     assert sql("SELECT count(*) FROM weigh_ins WHERE revision <> 1") == "0"
+    # The birthday is tomorrow, then today.
+    for day, age in (("current_date + 1", 29), ("current_date", 30)):
+        sql(f"""UPDATE profiles SET birth_date=({day} - interval '30 years')::date
+                WHERE user_id=(SELECT user_id FROM credentials WHERE username='alpha')""")
+        assert profile(alpha, "alpha")["age"] == age
+    sql(f"""UPDATE profiles SET birth_date='{birthday}'
+            WHERE user_id=(SELECT user_id FROM credentials WHERE username='alpha')""")
     print("Profile setup, concurrent retry, rollback, units, thresholds and owner isolation passed")

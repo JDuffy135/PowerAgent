@@ -31,6 +31,14 @@ TIMED = re.compile(rf"^[~≈]?\s*{NUMBER}\s*(?:s|secs?|seconds?)$", re.I)
 PAIR = re.compile(r"\s*\+\s*|\s+[/&]\s+|\s+SS\s+", re.I)
 RESULT = re.compile(rf"^(?P<reps>{NUMBER})(?:\s*\+\s*\d+)?$")
 NA_SAFE = re.compile(r"N/A", re.I)
+SUBSTITUTE = re.compile(rf"(?P<value>{NUMBER})\s*(?P<unit>{WEIGHT_UNIT})\s*(?:for|[x×])\s*"
+                        r"(?P<reps>\d{1,3}(?:(?:\s*,\s*and\s+|\s*,\s*|\s+and\s+)\d{1,3})*)\b(?!\s*(?:kg|lb|sec|min))", re.I)
+ORDINALS = {word: n for n, words in enumerate((("first", "1st"), ("second", "2nd"), ("third", "3rd"),
+                                               ("fourth", "4th"), ("fifth", "5th"), ("sixth", "6th")), 1) for word in words}
+SET_NAMED = re.compile(r"\b(?:(?P<nth>\d+)(?:st|nd|rd|th)|(?P<word>last|first|second|third|fourth|fifth|sixth)) set\b", re.I)
+# "The third set was really 33" states another load. A rep count or a rating after the number doesn't.
+SET_LOAD = re.compile(rf"\bset\b[^\d,.;]*?\b(?:was|used|at|with|had)\b[^\d,.;]*?(?P<value>{NUMBER})\s*(?P<unit>{WEIGHT_UNIT})?"
+                      r"(?!\w|\.\d|\s*(?:reps?|rir|rpe|s|secs?|seconds?|min)\b)[\s.]*$", re.I)
 
 
 # A heading can open with its block, then its program week and day, then the clock times.
@@ -54,6 +62,9 @@ class Occurrence:
     sources: dict = field(default_factory=dict)
     group: str | None = None
     group_kind: str | None = None
+    # A following line could not be read, so a missing result is not proof that none was recorded.
+    unread: bool = False
+    continuations: list = field(default_factory=list)
 
     def field(self, name, value, source):
         setattr(self, name, value)
@@ -118,6 +129,14 @@ def header(source, next_item):
         name, loads, detail = members[0]
         return dict(title=name, loads=loads, detail=detail, members=members)
     return dict(title=" / ".join(name for name, _, _ in members), members=members)
+
+
+def unread_field(value, occurrence, following):
+    """A label with bare numbers right after a loaded heading can be a result in other words, not an exercise."""
+    return bool(not occurrence.sources and any(loads for _, loads, _ in occurrence.members)
+                and "(" in occurrence.heading.text and re.fullmatch(rf"[^:(]+:\s*{NUMBER}(?:\s*,\s*{NUMBER})*,?", value)
+                and not (following and (REPS.match(following.text) or TIME.match(following.text)
+                                        or DISTANCE.match(following.text))))
 
 
 def clock_times(text):
@@ -234,11 +253,16 @@ def sessions_from_source(preview, items):
                 source.disposition = "parsed"
             continue
         following = items[i + 1] if i + 1 < len(items) else None
-        if not (heading := header(source, following)):
-            if session and occurrence and (LOAD.fullmatch(value) or re.search(
-                    r"\b(?:\d+(?:st|nd|rd|th)|last|first|second|third) set\b", value, re.I)):
+        heading = header(source, following)
+        if heading and occurrence and unread_field(value, occurrence, following):
+            heading = None
+        if not heading:
+            if session and occurrence and (LOAD.fullmatch(value) or SET_NAMED.search(value)):
                 preview.ask("continuation", "Review this possible correction to the preceding set.", source,
                             record=session.source.id, related=(occurrence.heading,))
+                occurrence.continuations.append((preview.questions[-1], value))
+            elif occurrence and not occurrence.sources:
+                occurrence.unread = True
             continue
         if session is None:
             session = Session({"id": source.id, "label": "Undated workout", "logged_on": None,
@@ -437,14 +461,40 @@ def reconcile_notes(preview, item, workout, activities):
     if substitution and current:
         for row in current:
             row["pending_result"] = True
+        performed = SUBSTITUTE.search(notes) if len(activities) == 1 else None
         preview.ask("substitution", "Review the possible exercise substitution before accepting results.", source,
-                    record=workout, related=(item.heading, item.sources.get("reps", item.heading)))
+                    record=workout, proposed={
+                        "load": performed["value"], "unit": weight_unit(performed["unit"]),
+                        "reps": ", ".join(re.findall(r"\d+", performed["reps"]))} if performed else None, related=(item.heading, item.sources.get("reps", item.heading)))
     if extra := re.search(rf"\b(?:also|extra|additional|separate)\b[^.\n]{{0,55}}?"
                          rf"(?P<value>{NUMBER})\s*(?P<unit>{WEIGHT_UNIT})\s*(?:single|[x×]\s*1)\b", notes, re.I):
         if not re.search(r"\b(?:planned|unrack|wanted|warm-up goal)\b", extra[0], re.I):
             preview.ask("extra_set", "Review the single mentioned in the note as a separate proposal.", source,
                         record=workout, proposed={"load": extra["value"], "unit": weight_unit(extra["unit"]),
                                                   "reported_reps": "1"}, related=(item.heading,))
+
+
+def propose_continuations(item, activities):
+    """Offer the load of a trailing line as a change to one listed set. It never adds a set."""
+    rows = [row for activity in activities for row in activity["sets"]]
+    for question, value in item.continuations:
+        question["heading"] = item.heading.id
+        named = SET_NAMED.search(value)
+        load = LOAD.fullmatch(value) or (SET_LOAD.search(value) if named else None)
+        if not load or not rows or len(item.members) > 1:
+            continue
+        position = len(rows)
+        if named and named["word"] != "last":
+            position = int(named["nth"]) if named["nth"] else ORDINALS[named["word"].lower()]
+        unit = load["unit"]
+        count = int(load.groupdict().get("count") or 1)
+        if (count != 1 or not 1 <= position <= len(rows) or rows[position - 1]["load"]["kind"] != "weight"
+                or unit and not re.fullmatch(WEIGHT_UNIT, unit, re.I)
+                or not unit and load["value"] == rows[position - 1].get("reported_reps")):
+            continue
+        question["message"] = f"Review this possible correction to the load of set {position}."
+        question["target"] = {"position": rows[position - 1]["position"]}
+        question["proposed"] = {"load": load["value"], **({"unit": weight_unit(unit)} if unit else {})}
 
 
 @dataclass
@@ -486,7 +536,9 @@ def parse_sets(preview, workout, item, environment):
     tokens = split_result(item.reps if item.reps is not None else item.duration or "")
     if not tokens and not item.notes and item.duration is None:
         for source in (item.heading, *item.sources.values()):
-            if source.disposition != "review":
+            if item.unread and source.disposition == "parsed":
+                source.disposition = "unrecognized"
+            elif source.disposition != "review":
                 source.disposition, source.reason = "omitted", "No results or notes for this exercise"
         return []
     # With nothing but N/A there is no result to line up with the listed loads.
@@ -567,6 +619,7 @@ def parse_workouts(preview, items, preferences, override, default):
             activities = parse_sets(preview, record["id"], occurrence, (preferences, observed, override, default))
             for question in preview.questions[start:]:
                 question["heading"] = occurrence.heading.id
+            propose_continuations(occurrence, activities)
             for activity in activities:
                 # More than one activity can share a heading (paired or variant work).
                 activity["position"] = len(record["activities"]) + 1

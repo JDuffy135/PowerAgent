@@ -159,20 +159,25 @@ class Plan:
 
     def dates(self):
         counts = Counter(item["fingerprint"] for item in self.state["items"])
+        known = Counter()
         for item in self.state["items"]:
             r = deepcopy(item["record"])
             e = dict(id=r["id"], item=item, record=r, pending=[], action="new", target=item.get("target"))
             self.entries.append(e)
             fp = item["fingerprint"]
-            matches = self.prior[fp]
+            # Keep one earlier decision per saved record. Omitted occurrences have no record to tell them apart.
+            matches = list({m["target"] or n: m for n, m in enumerate(self.prior[fp])}.values())
             reviewed = item.get("reviewed")
             if reviewed and reviewed["id"] not in self.saved:
                 e.update(action="omitted", reason="The reviewed record was deleted. This update cannot recreate it.")
                 continue
             if reviewed and reviewed["revision"] != self.saved[reviewed["id"]]["revision"]:
                 e["original"] = reviewed
-            if not item.get("occurrence") and len(matches) == counts[fp] == 1:
-                match = matches[0]
+            # Identical text matches by count. When one copy was deleted, the surplus is offered as deleted.
+            if not item.get("occurrence") and known[fp] < len(matches) and (
+                    len(matches) == counts[fp] or len(matches) < counts[fp] and fp in self.markers):
+                match = matches[known[fp]]
+                known[fp] += 1
                 e.update(action="unchanged", target=match["target"], linked=match)
                 if e["target"] in self.saved:
                     r["logged_on"] = self.saved[e["target"]]["logged_on"]
@@ -381,7 +386,7 @@ class Plan:
         else:
             r.update(week=None, days=[])
 
-    def identity(self, e, a):
+    def identity(self, e, a, prefix="exercise:"):
         key = normalized_key(a["label"])
         matches = [k for k, v in self.library.items()
                    if display_name_key(v["name"]) == display_name_key(key) or self.aliases.get(key) == k]
@@ -390,7 +395,7 @@ class Plan:
                      if p["slot"] == GENERIC.get(key) and p["effective_on"] <= day), None)
         if role and role not in matches:
             matches.insert(0, role)
-        qkey = "exercise:" + a["id"]
+        qkey = prefix + a["id"]
         if qkey not in e["item"]["answers"] and len(matches) == 1 and (
                 key not in GENERIC or self.aliases.get(key) == role == matches[0]):
             return matches[0]
@@ -413,9 +418,19 @@ class Plan:
         else:
             self.assignment(e)
         by_heading = defaultdict(list)
+        substituted = {q["heading"]: q["proposed"] for q in item["issues"] if q["code"] == "substitution"
+                       and q.get("proposed") and item["answers"].get(q["id"], {}).get("value") == "accept"}
         for a in r["activities"]:
             by_heading[a["sources"][0]].append(a)
-            a["exercise_id"] = item.get("identities", {}).get(a["id"]) or self.identity(e, a)
+            if change := substituted.get(a["sources"][0]):
+                # The note replaces the listed exercise and results. Both can never count.
+                a["label"] += " · substitute"
+                load = dict(kind="weight", value=change["load"], unit=change["unit"], meaning="total", basis="review")
+                a["sets"] = [dict(position=n, round=None, load=dict(load), **reported_result(reps))
+                             for n, reps in enumerate(change["reps"].split(", "), 1)]
+                a["exercise_id"] = self.identity(e, a, "substitute:")
+            else:
+                a["exercise_id"] = item.get("identities", {}).get(a["id"]) or self.identity(e, a)
         for q in item["issues"]:
             code = q["code"]
             target, proposed = q.get("target") or {}, q.get("proposed") or {}
@@ -441,8 +456,12 @@ class Plan:
                 choices = [(a["id"], a["label"]) for a in members]
             elif code in {"continuation", "repeated_field"}:
                 choices = [("note", "Attach as session note")]
+                if code == "continuation" and proposed:
+                    choices.insert(0, ("accept", f'Change set {target["position"]} to {" ".join(proposed.values())}'))
             elif code == "substitution":
                 choices = [("listed", "Keep listed exercise and results")]
+                if proposed:
+                    choices.insert(0, ("accept", "Use the results in the note"))
             answer = self.ask(e, q["id"], code, q["message"], [*choices, SKIP], edit=edit, group=group,
                               proposed=proposed, target=target, sources=q["sources"])
             if code == "load_unit":
@@ -481,6 +500,15 @@ class Plan:
                             s["load"] = s["load"]["candidate"]
                         else:
                             s["pending_result"] = True
+            elif code == "continuation" and answer == "accept":
+                for s in sets:
+                    if s["position"] == target["position"]:
+                        # Without a stated unit the set keeps the unit and any open unit question it had.
+                        s["load"] = dict(s["load"], value=proposed["load"], original=proposed["load"],
+                                         **(dict(unit=proposed["unit"], basis="review", malformed_unit=None)
+                                            if proposed.get("unit") else {}))
+            elif code == "substitution" and answer == "accept":
+                pass  # Applied before the exercise was matched.
             elif code in {"contradictory_result", "substitution"} and answer in {"listed", "accept"}:
                 for s in sets:
                     if s["position"] in target.get("set_positions", [s["position"]]):

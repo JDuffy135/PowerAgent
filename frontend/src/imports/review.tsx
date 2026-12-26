@@ -182,7 +182,7 @@ export function ImportReview({ review, send, close, open, edited }: {
     {review.warning && <p role="alert">{review.warning}</p>}
     {review.receipt && <>
       <h3>Import saved</h3>
-      <CountsView totals={review.receipt.totals} />
+      <CountsView totals={{ ...review.receipt.totals, unresolved: questions.length }} />
       {questions.length > 0 && <h3>Unresolved items · {questions.length}</h3>}
     </>}
     {!saved && <><h3>{review.summary ? "Import summary" : "Review import"}</h3>

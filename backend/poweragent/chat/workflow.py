@@ -81,7 +81,7 @@ def selection_plan(account, job, proposal):
         if item["status"] != "needs_review" or item["revision"] != selected["revision"]:
             raise HTTPException(409, "Review changed.")
         return item["scope"]
-    special = recall.intent(job["question"], job["anchor"])
+    special = recall.intent(account, job["question"], job["anchor"])
     if special and not selected.get("reference"):
         return special
     return resolve(account, job["question"], job["anchor"], selected.get("previous") or {},

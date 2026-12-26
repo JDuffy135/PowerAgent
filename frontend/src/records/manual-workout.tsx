@@ -396,7 +396,7 @@ function resultSummary(result: SavedResult) {
     result.reported_reps !== null && `${result.reported_reps} reported reps`,
     result.full_reps !== null && `${result.full_reps} full reps`, result.partial && "Partial rep",
     result.outcome ? outcomes[result.outcome as keyof typeof outcomes] : result.missed ? "Missed" : null,
-    result.result_text, result.duration_input && `${result.approximate_duration ? "Approx. " : ""}${result.duration_input} duration`,
+    result.result_text, result.duration_input && `${result.approximate_duration ? "Approx. " : ""}${result.duration_input}${result.duration_input.includes(":") ? "" : " s"} duration`,
     result.distance !== null && `${result.approximate_distance ? "Approx. " : ""}${result.distance} ${result.distance_unit}`,
     result.intensity, result.rpe_input && `RPE ${result.rpe_input}`, result.purpose && purposes[result.purpose as keyof typeof purposes],
     result.execution_side, ...equipment,

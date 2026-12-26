@@ -6,12 +6,12 @@
 
 | Item | Status |
 | --- | --- |
-| Stage | Phases 01–18 implemented. Phase 19 is implemented and tested on a disposable Ubuntu machine. The walkthrough on the owner's Mac is open. |
-| Completed implementation phases | 16 of 20 signed off (01–11 and 14–18). Phases 12–13 have implementation and synthetic evidence with open evaluation checks. |
-| Active phase | Phase 19, waiting for the Mac. |
-| Last completed work | [Phase 19 implementation and two corrections to Phases 17–18](#7-agent-handoff) |
-| Next phase | Phase 20 only after an explicit request. |
-| First action | Follow [Open PowerAgent from the Mac](README.md#open-poweragent-from-the-mac) on the real computers and record the result. |
+| Stage | Phases 01–19 implemented. The Phase 20 evaluation ran on the owner's Ubuntu desktop on 2026-12-26. PowerAgent is not release ready while the Mac checks are open. |
+| Completed implementation phases | 17 of 20 signed off (01–12 and 14–18). Phases 13, 19 and 20 wait for checks on the owner's Mac. |
+| Active phase | Phase 20, waiting for the Mac and the owner's review of the changes. |
+| Last completed work | [Phase 20 evaluation and fixes](#phase-20-release-results) |
+| Next phase | None. Phase 20 is the last one. |
+| First action | Install on the desktop, follow [Open PowerAgent from the Mac](README.md#open-poweragent-from-the-mac) and repeat the [open checks](#open-before-release). |
 | Known blockers | No agent can operate the Mac. The Mac's address is needed for `LAN_CLIENTS`. |
 
 ## 2. Implementation roadmap
@@ -31,15 +31,15 @@ Follow the numbered order by default. **Depends on** lists the immediate prerequ
 | [09](#phase-09) | Body tracking and nutrition entry | 08 | Complete | [Manual A10 HTTPS checks](tests/body_checks.py), [form checks](frontend/tests/shell.test.mjs) and the [schema 008 upgrade](scripts/test-db) passed. |
 | [10](#phase-10) | Corrections, history and deletion | 09 | Complete | [Record-level A19–A20 HTTPS checks](tests/source_checks.py), [editor checks](frontend/tests/shell.test.mjs) and the [schema 009 upgrade](scripts/test-db) passed. |
 | [11](#phase-11) | Local models and provider configuration | 10 | Complete | [Five synthetic transport checks](tests/model_checks.py), outage, disclosure and restart notices passed. A live offline Ollama run passed with small test models. The operational log audit passed in [Phase 19](#phase-19-operating-checks). |
-| [12](#phase-12) | Text parsing and import coverage | 11 | In progress | [Parser and HTTPS previews](tests/preview_checks.py) and [browser component tests](frontend/tests/shell.test.mjs) passed. Private reference counts matched. Remaining importer challenges open. |
-| [13](#phase-13) | Import review, recovery and saving | 12 | In progress | [Synthetic import checks](tests/import_checks.py) passed including a 500-workout rollback and replay. Ubuntu VM reboot passed. The private log saved and repeated cleanly in a disposable copy, including through Chromium. Mac walkthrough open. |
+| [12](#phase-12) | Text parsing and import coverage | 11 | Complete | [Parser and HTTPS previews](tests/preview_checks.py), [importer challenges](tests/import_challenge_checks.py) and [browser component tests](frontend/tests/shell.test.mjs) passed on synthetic text. Private reference counts matched in an earlier phase. |
+| [13](#phase-13) | Import review, recovery and saving | 12 | In progress | [Synthetic import checks](tests/import_checks.py) and [importer challenges](tests/import_challenge_checks.py) passed, including a 500-workout rollback, replay and restart. Ubuntu VM reboot passed. The private log saved and repeated cleanly in a disposable copy before Phase 20. Mac walkthrough open. |
 | [14](#phase-14) | Training analytics services | 13 | Complete | [Independent calculation checks](tests/training_math_checks.py) and [A11–A12 HTTPS checks](tests/analytics_checks.py) passed on synthetic data. Chart and Chat evidence is tracked in Phases 15 and 17. |
 | [15](#phase-15) | Trends and interactive corrections | 14 | Complete | [Chart, keyboard, correction and reference tests](frontend/tests/shell.test.mjs), [HTTPS chart data checks](tests/analytics_checks.py) and a Chromium walkthrough passed on synthetic data. Chat evidence is tracked in Phase 17. |
 | [16](#phase-16) | Semantic search and retrieval | 15 | Complete | [A15–A16 and A21 search checks](tests/search_checks.py) passed over HTTPS with a synthetic and a live local embedding model. [Wording checks](tests/search_text_checks.py) and the [schema 012 upgrade](scripts/test-db) passed. The search screen is in Phase 17. Conversation and memory search belong to Phase 18. |
 | [17](#phase-17) | Chat and assistant workflows | 16 | Complete | [Chat and evidence checks](tests/chat_checks.py), [calendar checks](tests/chat_date_checks.py), [interface tests](frontend/tests/shell.test.mjs), schema 013 upgrade, interruption and [local trials](#phase-17-local-model-trials) passed. |
 | [18](#phase-18) | Persistent memory and conversations | 17 | Complete | [A17–A18 and repeated A21](tests/memory_checks.py), [interface checks](frontend/tests/shell.test.mjs), populated schema 014 upgrade, [local trials](#phase-18-local-trials), full VM reboot and search rebuild passed. |
 | [19](#phase-19) | Deployment, privacy and operations | 18 | In progress | [Deployment checks](scripts/test-deployment) and the [operating checks](#phase-19-operating-checks) passed on Ubuntu, with a second computer's role played by the VM host. A21–A22 from the real Mac open. |
-| [20](#phase-20) | End-to-end evaluation and release readiness | 01–19 | Not started | — |
+| [20](#phase-20) | End-to-end evaluation and release readiness | 01–19 | In progress | Local suites, model trials and browser journeys passed on the desktop. See [release results](#phase-20-release-results). The Mac portions are open. |
 
 Use **Not started**, **In progress**, **Blocked**, or **Complete**. Update the row in place. Give a short result and a test or report location in the evidence column. Record the reason for a block in section 5. A phase is complete when its deliverables exist, its applicable checks pass, and the handoff is current. Keep remaining cross-feature checks assigned to their later phases.
 
@@ -282,15 +282,21 @@ Run the complete local release suite on a recorded build and model configuration
   - The Mac is admitted by its address in addition to signing in.
   - Locking and unlocking the encrypted volume stays a manual step.
   - The local copy left after a database move is closed to PowerAgent and never deleted automatically.
+- **Phase 20 agent choices.** The owner has not reviewed them.
+  - Chat keeps “I prefer …” and “My goal is …” in any wording. “I'll …”, “I like …” and similar statements are kept only when they name training, food, recovery or a library exercise, and never when they ask to see or do something in the app. The [specification](docs/04-analysis-and-conversation/Search-and-Memory.md#what-carries-forward-automatically) already asks for explicit preferences and decisions, so it is unchanged.
+  - A note such as “third set was really 33” or “33x1” after the results proposes a load for that set and changes nothing until accepted. A note naming a substitute machine with its load and reps proposes the substitute as its own exercise.
+  - Text under a loaded heading in a language or label the parser does not read is listed as unrecognized. It was silently omitted before.
+  - When a file holds identical copies of a workout and only some were deleted, the surviving copies stay unchanged and each surplus copy is offered as previously deleted.
+  - A deleted manual workout is not matched to later text, because it holds no source text. Deleted manual weigh-ins, measurements and nutrition are matched by date and value.
 - **Feature boundaries.** Hosted inference and a confirmed single-value Chat correction are [optional](docs/01-product-and-user-experience/MVP-Scope.md#6-optional-mvp-capabilities). The required workflow must run locally.
 - **Across phases.** Add account isolation, source traceability, privacy protections, and regression tests as each feature appears. Phases 19 and 20 verify the integrated system.
 
 ## 5. Known issues and technical debt
 
 - **Reference data.** The [log evaluation](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md#reference-counts-for-the-original-log) established structural counts and examples for Phases 12–13. It did not verify an application importer. The original dates of the April 19 and July 19 ride pairs need lifter review during import.
-- **Open checks.** The synthetic run exercises the import portions of A01, A03–A10 and A21. The intact personal log was compared once, as recorded in the handoff. This does not establish live model quality, mixed-language free text or a Mac browser. The A11–A12 services passed on synthetic data. Their chart portions passed in Phase 15. See [Phase 17 local trials](#phase-17-local-model-trials) for Chat evidence.
-- **Review limits.** Matching uses keyed source evidence, context, multiplicity and saved date candidates. A rewritten passage with a new heading and new date can escape matching. Repeated indistinguishable passages can need another mapping decision. The correction form reparses one complete dated entry. Free-form alignment and substitution cases outside its grammar still need manual review. Further checks should exercise manual-to-text deletion equivalence, overlapping concurrent boundary edits and changes to exercise defaults during a pause.
-- **Import checks still to exercise.** Ambiguous repeated occurrences, changed exercise defaults and manual-source deletion matches need further disposable fixtures. This carries over from Phase 13.
+- **Open checks.** The Mac portions of A01, A05, A21 and A22 are open. The intact personal log was compared before Phase 20 and was not used again, because Phase 20 allowed synthetic data only. See [open before release](#open-before-release).
+- **Review limits.** Matching uses keyed source evidence, context, multiplicity and saved date candidates. A rewritten passage with a new heading and new date can escape matching. Repeated indistinguishable passages can need another mapping decision. The correction form reparses one complete dated entry. Alignment and substitution wording outside the grammar still needs manual review.
+- **Import wording limits.** A reading on one line is recognized as “Bodyweight: 171 lb”, “Jan 1 Bodyweight: 171 lb” or “Bodyweight Jan 1: 171 lb”, and in the same way for measurements and nutrition. A bare “Upper arms Jan 14: 14 in” outside a measurements section is asked about as an undated workout. Field labels in other languages are listed as unrecognized and need a corrected entry.
 - **Imported effort.** The importer does not extract RPE from workout text. Imported sets have no rating, so adjusted e1RM is unavailable until a rating is entered. Accessory, hypertrophy, strength and health sets can still use the assumed 8+, except where a note mentions RPE or RIR.
 - **Importing the owner's log.** The layout now imports. Some decisions still need the lifter.
   - Unmarked barbell loads ask for a unit when the same lift also appears in kg. The questions are grouped, and no unit is proposed for barbell lifts.
@@ -298,15 +304,22 @@ Run the complete local release suite on a recorded build and model configuration
   - Exercise spellings such as singular and plural names become separate exercises unless the lifter matches them.
   - Approximate clock times stay in the source heading only.
   - New blocks are created open. Several open blocks make unlabeled sessions, mostly cardio, ask for membership one by one. Setting end dates while creating blocks avoids most of these questions.
-- **Import receipt wording.** After every unresolved item is approved, the reopened receipt still shows the unresolved count from the time of saving. The records are correct.
 - **Analytics scale.** On one real year of about 4,500 sets, analytics requests took 0.1 to 0.4 seconds and charts redrew in under 0.4 seconds in the VM. `training` returns about 2 MB for that year. Several years of history have not been measured.
 - **Search ranking.** On the owner's year of notes, the Nov 5 and Nov 27 tiredness reports ranked in the first 15 for three fatigue questions. The ambiguous Nov 16 remark fell beyond the first 100 there, because many sessions report tiredness outright. It ranks in the first five on the small labelled history. Chat Search offers date and exercise filters and paging. The generated answer shows a ranked selection, so narrow the search for less direct remarks.
 - **Search scale.** One year of about 1,600 notes took 0.1 to 0.25 seconds per search in the VM. Several years have not been measured.
 - **Chat limits.** Question interpretation combines structured model selection with explicit phrase and date rules. Unusual phrasing, combined questions and historical changes of exercise role outside the annual comparison need broader trials. Hypotheses and experiments use a limited set of checked response patterns. Search cues are fallible. The complete set list and saved replies can be large over multiple years. Neither multi-process API hosting nor long-running generations beyond the timeout were evaluated.
 - **Memory limits.** Automatic capture and discussion matching use English phrasing and exercise names. Indirect commitments, paraphrases, ambiguous aliases and several concurrent experiments may need an explicit restatement or edit. Independent repeated assertions require matching wording and exercise. Personal meanings use phrase, subject, negation and exercise cues. Review tracks revisions at workout granularity, so an incidental edit to a selected workout may flag a comparison. Whole-turn exclusion can also remove unrelated context from recall. The lifter can still read those turns. Long replies increase indexing work, especially when both model roles and the embedding worker share a CPU.
-- **Frontend test memory.** Two unbounded test runs triggered Linux out-of-memory kills while reporting a failing DOM equality assertion. The model-notice test now awaits dismissal and uses boolean checks. Use the bounded command below on this desktop to avoid rendering a complete React DOM in failure diagnostics.
+- **Frontend test memory.** Two unbounded test runs triggered Linux out-of-memory kills while reporting a failing DOM equality assertion. The model-notice test now awaits dismissal and uses boolean checks. Use the bounded command in [section 6](#6-development-and-testing-instructions) on this desktop to avoid rendering a complete React DOM in failure diagnostics.
 - **Corrected in Phase 17–18 code.** A date without a year always took the current year, so in January “Dec 15” meant the coming December. [Dates](backend/poweragent/chat/dates.py) now take the most recent occurrence for logged work and the nearest for plans. Permanently deleting a note left its text in a remembered inference and in replies that quoted it. [Deletion](backend/poweragent/records/source_editor.py) now removes both. [Date](tests/chat_date_checks.py) and [memory checks](tests/memory_checks.py) cover them. Inferences remembered before this correction do not record their quoted note.
-- **Automatic memories can overreach.** “I'll be traveling next week” was saved as a decision and “I like to see how my bench moved this year” as a preference. Such a message is acknowledged as a memory instead of answered. Not changed.
+- **Corrected in Phase 20.** Each has a regression check.
+  - Chat saved ordinary remarks such as “I'll be traveling next week” as memories instead of answering them.
+  - Results under labels the importer could not read disappeared as omitted text.
+  - A correction written after the results had no set to change, and a noted substitute had nothing to accept.
+  - Identical copies were asked about again, or all marked deleted when one was.
+  - “Bodyweight Jan 1: 191 lb” became an undated workout under Workouts and was missed under Bodyweight.
+  - An imported 29:30 ride opened as “1770 duration”. It is now stored and shown as 29:30.
+  - A reopened import receipt kept the unresolved count from the time of saving.
+- **Memory wording.** The vocabulary behind automatic memories is English and finite. A commitment that names neither a training topic nor a library exercise needs “I prefer …” or a restatement. A remark that happens to name a training topic can still be kept. **Forget** removes it.
 - **Deployment limits.** No upgrade of a populated separate database was exercised. Only an up-to-date one was checked. Swap and hibernation are outside `STORAGE_DIR`. A disconnected database failed at once in the test and a frozen one after 3 seconds. By its settings an established connection can take up to about 20 seconds.
 - **Local environment.** Desktop Docker access and Buildx work since 2026-12-26. Other containers named `observability-*` belong to the owner and are not part of PowerAgent.
 
@@ -323,26 +336,104 @@ The development build uses digest-pinned images. Verified versions were Node 22.
 | Start and stop | `scripts/start` (`--build` after a code change) and `scripts/stop`. Start prints the addresses, certificate fingerprint and model status, or one reason for refusing. |
 | Check HTTPS | `curl --cacert .private/root.crt https://localhost:8443/api/health` returns status ok. |
 | Deployment checks | `scripts/test-deployment` runs the Phase 19 checks in a disposable project in about three minutes. |
-| Automated checks | `scripts/test-db` checks populated upgrades through schema 14, row security, revisions, precision and copy safeguards. `scripts/smoke` checks authentication, setup, profile edits, the exercise library, training periods, manual workouts, manual body tracking and nutrition, source corrections, deletion, retries and isolation over HTTPS and recreates the disposable installation. It also exercises import review, restart, rollback and replay, the A11–A12 analytics services, the A15–A16 search checks and the [Chat](tests/chat_checks.py) and [memory checks](tests/memory_checks.py) including recovery, forgetting, rebuilding search and isolation after restart. `PYTHONPATH=backend python3 tests/training_math_checks.py` runs the 24 calculation checks on the host and `tests/search_text_checks.py` the five search wording checks. `PYTHONPATH=backend python3 tests/chat_date_checks.py` checks the Dec 24 and Nov 30 calendar examples and experiment windows. `scripts/rebuild-search` rebuilds the meaning index of a running installation. For the frontend build and twenty-three jsdom tests run `npm ci --no-audit && npm test` in [frontend](frontend/) with Node 22 (also passed locally with Node 22.24.0 and 22.22.2). The desktop's system Node 18 cannot load the jsdom dependency. |
+| Automated checks | `scripts/test-db` checks populated upgrades through schema 14, row security, revisions, precision and copy safeguards. `scripts/smoke` checks authentication, setup, profile edits, the exercise library, training periods, manual workouts, manual body tracking and nutrition, source corrections, deletion, retries and isolation over HTTPS and recreates the disposable installation. It also exercises import review, restart, rollback and replay, the A11–A12 analytics services, the A15–A16 search checks and the [Chat](tests/chat_checks.py) and [memory checks](tests/memory_checks.py) including recovery, forgetting, rebuilding search and isolation after restart. `PYTHONPATH=backend python3 tests/training_math_checks.py` runs the 24 calculation checks on the host and `tests/search_text_checks.py` the five search wording checks. `tests/preview_checks.py` runs the nine parser checks. `PYTHONPATH=backend python3 tests/chat_date_checks.py` checks the Dec 24 and Nov 30 calendar examples and experiment windows. `scripts/rebuild-search` rebuilds the meaning index of a running installation. For the frontend build and twenty-three jsdom tests run `npm ci --no-audit && npm test` in [frontend](frontend/) with Node 22 (also passed locally with Node 22.24.0 and 22.22.2). The desktop's system Node 18 cannot load the jsdom dependency. |
+| Bounded frontend tests | In [frontend](frontend/) with Node 22: `systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 npm test`. Passed 23/23 in about 25 seconds. |
+| Live model trials | `POWERAGENT_CHECK_MODELS=1 POWERAGENT_TEST_CHAT_MODEL=qwen3:4b scripts/smoke` downloads the models into a disposable volume and removes them afterwards. |
+| Docker group | If the socket is denied, prefix a command with `sg docker -c '…'`. |
 | Initialize or migrate storage | For empty storage run `docker compose build api`, `docker compose up -d --wait db`, then `scripts/migrate` and `scripts/start`. For populated installations follow the [upgrade steps](README.md#schema-upgrades) with writers stopped and `scripts/migrate --verified-copy "$copy"`. Follow the [manual copy requirement](docs/05-running-and-validating-the-application/Deployment-and-Privacy.md#moving-the-database-or-upgrading-the-application) for existing user data. |
-| Run the local release suite | Follow the [repeatable setup](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md#prepare-a-repeatable-run). Add the verified commands and results location as the suite develops. |
+| Run the local release suite | Run the host checks, bounded frontend tests, `scripts/test-db`, `scripts/test-deployment` and the live smoke command above. Then follow the browser journeys in [release results](#phase-20-release-results) and the [repeatable setup](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md#prepare-a-repeatable-run). |
 
-**Release rules.** No full release check has passed yet. Phase 03 covers the authentication and initial isolation parts of A21. Exact requirements must pass every time. Each applicable model-dependent quality scenario needs at least four successful trials out of five. A fabricated personal fact or citation, unauthorized change, or disclosure fails the evaluation. See [recording results and deciding readiness](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md#record-results-and-decide-readiness).
+**Release rules.** Every check that can run without the Mac passed in Phase 20. The full set of 22 has not passed together. Exact requirements must pass every time. Each applicable model-dependent quality scenario needs at least four successful trials out of five. A fabricated personal fact or citation, unauthorized change, or disclosure fails the evaluation. See [recording results and deciding readiness](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md#record-results-and-decide-readiness).
 
 ## 7. Agent handoff
 
 | Handoff item | Latest update |
 | --- | --- |
-| Session | 2026-12-25 · Review of Phases 17–18 and implementation of Phase 19 on base `d2f46a1`. Uncommitted. All test histories were synthetic. |
-| Review | Two defects found, reproduced and fixed. See **Corrected in Phase 17–18 code** in [section 5](#5-known-issues-and-technical-debt). |
-| Operation | [start](scripts/start), [stop](scripts/stop), [move-database](scripts/move-database), [database.py](scripts/database.py), and changes to [init-dev](scripts/init-dev), [migrate](scripts/migrate) and [account](scripts/account). |
-| Configuration | [compose.yaml](compose.yaml), its [local database](compose.override.yaml), [home network](compose.lan.yaml) and [separate database](compose.remote-db.yaml) files, [Caddyfile](frontend/Caddyfile), [lan.caddy](frontend/lan.caddy) and [.env.example](.env.example). |
-| Application | [Readiness](backend/poweragent/core/readiness.py), [private logs](backend/poweragent/core/diagnostics.py), and a chat interrupted by a lost database now shows **Retry** at once instead of after 15 minutes. No schema change. |
-| Automated checks | On the finished code in the Ubuntu VM `scripts/smoke`, `scripts/test-db` and `scripts/test-deployment` passed. On the host the date, math, preview and wording checks passed 5, 24, 6 and 5, and the bounded frontend command passed 23/23 with Node 22.24.0. |
-| Manual checks | [Phase 19 operating checks](#phase-19-operating-checks). |
-| Not done | The real Mac, its Keychain trust and `.local` name. A real second database machine. An upgrade of a populated separate database. On 2026-12-26 the owner's desktop was installed successfully with `qwen3:14b`, then uninstalled at the owner's request before any account existed. The owner will reinstall after Phase 20. Until then the desktop holds no PowerAgent data. |
-| Upgrade | No new migration. Existing installations need `scripts/start --build` once. |
-| Next action | With the owner, follow [Open PowerAgent from the Mac](README.md#open-poweragent-from-the-mac), repeat A21–A22 there with the internet disconnected, record the results and close Phase 19. Start Phase 20 only on request. |
+| Session | 2026-12-26 · Phase 20 on base `cb12790`. Uncommitted. All test histories were synthetic. |
+| Verdict | Not release ready. Every check that can run without the Mac passed. The [open checks](#open-before-release) remain. |
+| Importer | [Parsing](backend/poweragent/imports/workouts.py), [dated labels](backend/poweragent/imports/text.py), [duplicate and correction decisions](backend/poweragent/imports/plan.py) and [durations](backend/poweragent/imports/write.py). |
+| Chat | [Automatic memories](backend/poweragent/chat/memory.py) and their callers. No prompt or model setting changed. |
+| Interface | [Import receipt](frontend/src/imports/review.tsx) and [saved durations](frontend/src/records/manual-workout.tsx). |
+| Tests | New [importer challenges](tests/import_challenge_checks.py) in smoke, including a restart. Extended [memory](tests/memory_checks.py), [parser](tests/preview_checks.py) and [interface](frontend/tests/shell.test.mjs) checks. |
+| Results | [Phase 20 release results](#phase-20-release-results). |
+| Not done | Anything on the Mac. The intact personal log on this build. A fresh Ubuntu reboot, last done in Phase 19. |
+| Upgrade | No new migration. Existing installations need `scripts/start --build` once. The owner's desktop still has no PowerAgent installation. |
+| Next action | Owner reviews the [agent choices](#4-established-implementation-decisions) and commits. Then install, complete the [open checks](#open-before-release) from the Mac, and record them here. |
+
+### Phase 20 release results
+
+**Configuration.** Base `cb12790` with the changes above, tested 2026-12-26 on the owner's Ubuntu 24.04.5 desktop with a Ryzen 7 7700X and 31 GB of memory. Docker 29.1.3, Compose 2.40.3, Buildx 0.30.1, schema 014, PostgreSQL 17.12 with pgvector 1.0.0 in the bundled local container, Caddy 2.11.9, Python 3.12.16 and Node 22.24.0. Ollama 0.31.1 ran in a container on CPU with cloud access disabled. Both roles used the same model, either `qwen3:4b` (359d7dd4bcda) or `qwen3:14b` (bdbd181c33f2). Embeddings used `nomic-embed-text:latest` (0a109f422b47). Every run used a disposable project and fresh synthetic accounts, removed afterwards.
+
+| Suite | Result |
+| --- | --- |
+| Unmodified `cb12790` | Host checks, frontend, `scripts/smoke` and `scripts/test-db` passed. `scripts/test-deployment` also passed, but edits began while it ran. |
+| Final code, `scripts/test-db` | Passed in 91 seconds. |
+| Final code, `scripts/test-deployment` | Passed in 177 seconds. |
+| Final code, `scripts/smoke` | Passed in 209 seconds with controlled model replies. |
+| Final code, live `scripts/smoke` with `qwen3:4b` | Passed in 1,209 seconds including the download. The code was unchanged across these four runs. |
+| Final code, host checks | Calculation 24, wording 5, calendar 5 and parser 9 passed. |
+| Final code, bounded frontend tests | 23/23 passed. |
+
+**Model trials.** Five independent conversations per scenario with the prompts and required content in [chat_checks.py](tests/chat_checks.py) and [memory_checks.py](tests/memory_checks.py). P is a pass. Times are the seconds per trial.
+
+| Case | `qwen3:4b` | Seconds | `qwen3:14b` | Seconds |
+| --- | --- | --- | --- | --- |
+| A11 | P P P P P | 8.4–10.6 | P P P P P | 26.0–34.7 |
+| A13 | P P P P P | 13.6–27.5 | P P P P P | 66.3–88.4 |
+| A13, clock at Nov 30 | P P P P P | 13.3–29.1 | Not run | — |
+| A14 | P P P P P | 5.7–10.5 | P P P P P | 18.3–34.2 |
+| A15 | P P P P P | 1.4 | P P P P P | 3.0–3.5 |
+| A16 | P P P P P | 1.3–1.6 | P P P P P | 2.8–3.3 |
+| A17 | P P P P P | Not timed | P P P P P | Not timed |
+
+The clock case runs A13 as specified, with the application and database clocks at Nov 30, 2026 and Block 6 planned from Nov 16 to Dec 15. It used a temporary image and is not in the repository. A13 includes the follow-up request for an adjustment. The `qwen3:4b` column is the final combined run. An earlier separate run also passed 5 of 5 per scenario. `qwen3:14b` ran on the same application code, before two test additions. One earlier live run stopped in the import checks, before any trial, on an error introduced and fixed during this phase. These checks score named content and exclusions. They do not measure open-ended conversation.
+
+**Release checks.** *Pass* covers the complete procedure on synthetic data. *Open in part* names what is missing.
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| A01 | Open in part | [Import](tests/import_checks.py) and [challenge checks](tests/import_challenge_checks.py) cover mixed text, ride pairs, shared dates, a 29:30 ride and unrelated text. The browser journey kept both Dec 18 sessions and showed no prompt for body data. The intact personal file was last run before Phase 20. |
+| A02 | Pass | [Profile checks](tests/profile_checks.py) and signup in the browser, which stayed in setup without a birth date. |
+| A03 | Pass | Challenge checks add 12 readings with free month starts and 11 with Jan 1 occupied. No workouts are created. |
+| A04 | Pass | [Parser checks](tests/preview_checks.py) for `82.5G`, the extra single and count conflicts. A challenge check follows an approximate date through review, Trends and Chat. |
+| A05 | Open in part | Twelve loads with two grouped, one individual and nine resolved after recreating the containers. Reopening from the Mac after an Ubuntu restart is open. |
+| A06 | Pass | A late failure in a 500-workout save with a correction, block and pending item, then a lost acknowledgement. |
+| A07 | Pass | Deferred unit and single, unchanged reuploads, cancelled edit and decline. |
+| A08 | Pass | [Manual](tests/workout_checks.py) and import checks for merged days, pairs and circuits. |
+| A09 | Pass | Manual and import checks for failed, unknown and planned attempts. |
+| A10 | Pass | [Body checks](tests/body_checks.py), import checks and Chat calories. |
+| A11 | Pass | [Analytics](tests/analytics_checks.py) and [calculation checks](tests/training_math_checks.py), and the trials above. |
+| A12 | Pass | Analytics and calculation checks, chart tests and the Chat estimate of 262.5 and 270 lb. |
+| A13 | Pass | Trials above, on the open block and on the Nov 30 clock. |
+| A14 | Pass | Trials above. |
+| A15 | Pass | [Search checks](tests/search_checks.py), trials above, and the browser journey with the upload paused. |
+| A16 | Pass | Search checks with the live embedding model and the trials above. |
+| A17 | Pass | Trials above. |
+| A18 | Pass | [Memory checks](tests/memory_checks.py), including deletion, search rebuild and restart, with both live models. |
+| A19 | Pass | [Source](tests/source_checks.py), import and [Chat checks](tests/chat_checks.py). In the browser, corrections from Trends and Profile reached the chart, Profile and a new answer. |
+| A20 | Pass | Source and memory checks. |
+| A21 | Open in part | Isolation checks in every suite above, across sign-out and restart. A second computer is open. |
+| A22 | Open in part | Passed on a VM in [Phase 19](#phase-19-operating-checks). The live smoke run confirmed that the model network has no route out. The Mac is open. |
+
+**Browser journeys.** Headless Chrome 159 on the desktop with `qwen3:14b`.
+
+| Journey | Result |
+| --- | --- |
+| Paused upload | Saved the Dec 7 row, paused a second upload, and asked Chat for the row's setup. It cited only the saved session. After the containers were recreated the review reopened at the same question. The rest saved with three new workouts and one unchanged. |
+| Correct from a chart | Changed a set from 225 to 235 lb through its chart point. The chart moved from 262.5 to 274.2 lb with its filters kept, and a new answer used the corrected load. |
+| Fresh account | With the row only in a paused file, Chat reported no saved match. |
+| Keyboard Trends | Reached a date with two sessions, opened the ride and returned. The point showed 29:30 with unknown distance, and focus returned to the control used. |
+| Chat round trip | The draft, conversation, chart and filters survived expanding Chat, opening a citation and returning. |
+| Profile | Cancelling an edit changed nothing. A correction from 190 to 188 lb and a switch to metric appeared in Profile, Trends and Chat. |
+
+#### Open before release
+
+- **A21–A22 from the Mac.** Certificate trust, upload, pause, an Ubuntu restart, resume, save, correction, chart, search, analysis and recall with the internet disconnected.
+- **A05 from the Mac.** Reopen a paused review after the Ubuntu restart. This can share the A22 run.
+- **A01 with the intact personal file.** The owner can run it on a disposable or first installation. Private results stay out of this repository.
+- **All 22 together.** Repeat any check affected by later changes, then record one combined result.
+
+**Omitted optional features.** Hosted inference and a confirmed single-value Chat correction. Hosted routing and notices were checked only with synthetic settings.
 
 ### Phase 19 operating checks
 

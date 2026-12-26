@@ -31,7 +31,9 @@ SECTION = re.compile(
 SPAN = re.compile(r"^\d{1,2}/\d{1,2}/\d{2,4}\s*[-–—]\s*[\d?]{1,2}/[\d?]{1,2}/[\d?]{2,4}$")
 LINK = re.compile(r"^https?://\S+(?:\s*\([^()]*\))?$", re.I)
 NEARBY = 120
-INLINE_KIND = re.compile(r"^(body ?weight|weigh[- ]in|nutrition|macros|(?:limb )?measurements?)\s*:\s*", re.I)
+INLINE_LABEL = r"body ?weight|weigh[- ]in|nutrition|macros|(?:limb )?measurements?"
+INLINE_KIND = re.compile(rf"^({INLINE_LABEL})\s*:\s*", re.I)
+LABEL_FIRST = re.compile(rf"^({INLINE_LABEL})\s+(?=\S)", re.I)
 FIELDS = ("parsed", "review", "previously_imported", "omitted", "unrecognized", "outside")
 
 
@@ -79,6 +81,15 @@ def date_prefix(value, year=None):
     parsed = make_date(yyyy, month, day)
     return {"logged_on": parsed, "original_date": original,
             "date_precision": "approximate" if "~" in original else "day"}, value[match.end():].lstrip(" \t:–—-")
+
+
+def date_first(value):
+    """Read "Bodyweight Jan 1: 191 lb" as "Jan 1 Bodyweight: 191 lb"."""
+    label = LABEL_FIRST.match(value)
+    dated = label and DATE.match(value[label.end():])
+    if not dated or value[label.end() + dated.end():].lstrip()[:1] != ":":
+        return value
+    return f"{dated[0]} {label[1]}{value[label.end() + dated.end():]}"
 
 
 def make_date(year, month, day):
@@ -184,6 +195,8 @@ def classify(items):
         elif value.startswith(("- [ ]", "☐")) and not value[5:].strip():
             pass
         else:
+            if kind != "workouts":
+                value = date_first(value)
             dated, rest = date_prefix(value, year)
             # A date with lifting fields nearby starts a workout even after a preamble.
             if dated and kind != "workouts" and not INLINE_KIND.match(rest):
@@ -316,7 +329,7 @@ def parse_body(preview, items, *, occupied_dates):
             current_date = current_header = None
         if source.disposition != "unrecognized":
             continue
-        dated, rest = date_prefix(source.text, source.year)
+        dated, rest = date_prefix(date_first(source.text), source.year)
         if dated is not None:
             current_date, current_header = dated, source
             if not rest:

@@ -197,7 +197,7 @@ Use `npm test` in [frontend](frontend/) to exercise navigation with controlled a
 
 ### Managing memories in Chat
 
-**Saved memories** shows the source, discussion date, scope and evidence. Explicit first-person statements such as “I prefer a neutral grip” and “I’ll try rope pushdowns starting 2026-12-01” are remembered automatically. Check the acknowledgement and edit a memory if the wording or exercise is wrong. A suggestion alone is never a decision. **No longer current** keeps an earlier decision available as history.
+**Saved memories** shows the source, discussion date, scope and evidence. Explicit first-person statements such as “I prefer a neutral grip” and “I’ll try rope pushdowns starting 2026-12-01” are remembered automatically. Other remarks and requests, such as “I’ll be traveling next week”, are answered as ordinary messages. Check the acknowledgement and edit a memory if the wording or exercise is wrong. A suggestion alone is never a decision. **No longer current** keeps an earlier decision available as history.
 
 - Ask whether an accessory change helped a named lift. Chat checks completed sets for the chosen exercise and compares equally long periods before and during the experiment. An explicit start date or “next block” helps specify its scope. Without either, the check starts the day after the decision. A missing log leaves follow-through unverified.
 - **Remember** saves a labeled inference. If supporting records or the comparison group change, **Needs review** appears. Select **Revisit with current evidence** to rerun the saved selection. Only **Confirm replacement** adopts a new inference. Leaving the view keeps the earlier one flagged.

@@ -227,6 +227,69 @@ Reps: 25,25,25,25
         ahead = date.today() + timedelta(days=9)
         self.assertEqual(years(log(f"{ahead.month}/{ahead.day}", date.today().strftime("%m/%d/%Y")))[0], None)
 
+    def test_a_label_before_its_date(self):
+        text = """Bodyweight Jan 1, 2024: 171 lb
+Measurements 2024-01-14: Arms 13 in
+Nutrition 2024-01-15: 150g protein 250g carbs 60g fat
+
+2024-05-06 Practice
+Bench press (100 lb x1)
+Reps: 5
+Bodyweight Jan 1, 2024: a note inside the workout
+"""
+        out = self.parse(text)
+        self.assertEqual((len(out["records"]), out["questions"]), (1, []))
+        for kind, day in (("bodyweight", "2024-01-01"), ("measurements", "2024-01-14"), ("nutrition", "2024-01-15")):
+            record, = self.parse(text, kind)["records"]
+            self.assertEqual(record["logged_on"], day)
+
+    def test_text_the_parser_cannot_read(self):
+        out = self.parse("""2024-05-06 Practice
+Press de banca (80kg)
+Repeticiones: 5,5
+Notas: codo un poco raro
+Sentadilla (100kg)
+Reps: 5,5
+Notes: me sentí cansado, but moved well
+Row (40)
+Curl: 20
+Reps: 9
+Bench: 100
+Squat: 140
+""")
+        self.assertEqual([p["excerpt"] for p in out["passages"] if p["disposition"] == "unrecognized"],
+                         ["Press de banca (80kg)", "Repeticiones: 5,5", "Notas: codo un poco raro"])
+        squat, curl = out["records"][0]["activities"]
+        self.assertEqual((squat["notes"], len(squat["sets"])), ("me sentí cansado, but moved well", 2))
+        self.assertEqual((curl["label"], curl["sets"][0]["full_reps"]), ("Curl", 9))
+        # Headings alone still hold no exercise.
+        self.assertEqual([p["excerpt"] for p in out["passages"] if p["disposition"] == "omitted"],
+                         ["Row (40)", "Bench: 100", "Squat: 140"])
+
+    def test_proposed_corrections(self):
+        def ask(line, sets="38.5x3", reps="15,14,12"):
+            out = self.parse(f"2024-05-06 Practice\nFace pulls ({sets})\nReps: {reps}\nNotes: fine\n{line}")
+            self.assertEqual(len(out["records"][0]["activities"][0]["sets"]), 3)
+            q, = out["questions"]
+            self.assertEqual(q["code"], "continuation")
+            return q["target"] and q["target"]["position"], q["proposed"]
+        for line, position, proposed in (
+                ("33x1", 3, {"load": "33"}), ("third set was really 33", 3, {"load": "33"}),
+                ("2nd set was 15 kg", 2, {"load": "15", "unit": "kg"}), ("last set was at 33 lb.", 3, {"load": "33", "unit": "lb"}),
+                # Reps, ratings, several sets or a set that isn't listed give no load to propose.
+                ("third set was 12", None, None), ("third set was 10 reps", None, None), ("last set was 1 maybe 2 RIR", None, None),
+                ("33x2", None, None), ("fifth set was 33", None, None), ("last set felt slow", None, None)):
+            with self.subTest(line):
+                self.assertEqual(ask(line), (position, proposed))
+
+        def substitute(note):
+            out = self.parse(f"2024-05-06 Practice\nPec deck (60x2)\nReps: 12,12\nNotes: {note}")
+            return [(q["code"], q["proposed"]) for q in out["questions"]]
+        self.assertEqual(substitute("used a different machine, 20 kg for 10 and 9"),
+                         [("substitution", {"load": "20", "unit": "kg", "reps": "10, 9"})])
+        self.assertEqual(substitute("used a different machine"), [("substitution", None)])
+        self.assertEqual(substitute("elbows out instead of tucked, 20 kg for 10 last time"), [])
+
     def test_synthetic_scale(self):
         dates = [date(2024, 1, 1) + timedelta(days=i) for i in range(285)]
         lines = [line for d in dates + dates[:13] for line in (f"{d} Practice", "Row (20kg)", "Reps: 5")]

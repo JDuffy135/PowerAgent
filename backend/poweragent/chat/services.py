@@ -141,7 +141,7 @@ def submit(data: Submission, background: BackgroundTasks, account: Owner, expect
     if selection.get("repeat"):
         account.db.execute("UPDATE chat_requests SET dependencies=ARRAY[%s] WHERE user_id=%s AND id=%s",
                            (UUID(selection["repeat"]), account.user_id, data.id))
-    if not data.retry and not data.choice and (kind := memory.classify(question)):
+    if not data.retry and not data.choice and (kind := memory.classify(account, question)):
         selected = memory.capture(account, data.id, question, anchor, kind)
         account.db.execute("UPDATE chat_requests SET exercise_id=%s WHERE user_id=%s AND id=%s",
                            (selected, account.user_id, data.id))

@@ -9,9 +9,9 @@ from poweragent.training.exercises import preferences
 from poweragent.training.periods import period_rows, rows
 
 
-def intent(question, anchor):
+def intent(account, question, anchor):
     text = question.lower()
-    kind = memory.classify(text)
+    kind = memory.classify(account, text)
     experiment = re.search(r"\b(accessor\w*|experiment|change|pushdowns?|we discussed|our plan|that decision)\b", text)
     outcome = re.search(r"\b(help\w*|work(?:ed)?|improv\w*|effect\w*|impact|results?|follow.through|pay off|made a difference)\b", text)
     history = re.search(r"\b(remember\w*|decid\w*|decision\w*|discuss\w*|prefer(?:ences?)?|conclusions?|hypothes[ie]s|"
@@ -61,10 +61,11 @@ def history(e):
     e.tools.append("memory")
     items = memory.memories(e.account)
     if e.plan["tool"] == "capture":
-        if memory.classify(text) == "abandon":
+        kind = memory.classify(e.account, text)
+        if kind == "abandon":
             e.add("I’ll treat a matching decision as historical. Training records are unchanged.")
         else:
-            e.add("Saved your " + memory.classify(text) + ". This records intent only. Training history is unchanged.")
+            e.add("Saved your " + kind + ". This records intent only. Training history is unchanged.")
         return
     experiment = e.plan["tool"] == "experiment"
     for earlier in discussions(e):

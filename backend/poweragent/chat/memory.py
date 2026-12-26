@@ -130,7 +130,31 @@ def suppress(account, key):
     exclude(account, [key, *(x["request_id"] for x in support)])
 
 
-def classify(text):
+# Words that make a commitment about training, food or recovery. Library names count too.
+TRAINING = re.compile(r"""\b(?:train\w*|workouts?|lift(?:s|ing)?|sets?|reps?|rpe|rir|volume|intensity|frequency|deload\w*|blocks?|phases?
+    |cutting|bulk\w*|peaking|(?:a|the|my|next|this)\ meet|compet\w*|program\w*|split|warm[- ]?ups?|backdowns?|singles?|doubles?|triples?
+    |accessor\w*|hypertrophy|strength|cardio|running|runs|bik(?:e|ing)|cycling|rides?|rows?|rowing|stretch\w*|mobility|rest\ days?
+    |sleep\ (?:more|earlier|at\ least)|protein|carb\w*|calories|kcal|macros?|eat(?:ing)?|diet\w*|creatine|body\ ?weight|bench\w*
+    |squat\w*|deadlift\w*|press\w*|curls?|pull\w*|push\w*|dips?|chin\w*|lunges?|extensions?|raises?|fl(?:y|ies|yes)|holds?|hangs?|planks?
+    |grip|stance|sumo|conventional|(?:high|low)[- ]bar|paus\w*|tempo|belt\w*|straps?|wraps?|sleeves|dumbbells?|barbells?|cables?|machines?
+    |technique|brac(?:e|ing)|exercises?|\d+(?:\.\d+)?\ ?(?:kgs?|lbs?|pounds))\b""", re.I | re.X)
+# Using the app or asking to see something is a request, even when it names a lift.
+REQUEST = re.compile(r"^(?:(?:yes|ok|okay)[,!.] )?(?:i(?:'ll| will| plan to|'m going to| am going to|'d)|i like to)(?: just| also)? "
+                     r"(?:check|see|know|hear|look|view|ask|log|enter|upload|import|send|show|tell|let|get back|come back|be back|"
+                     r"read|review|compare|find|understand|think|wait)\b|^i like (?:how|that|this|these|those|your|it)\b", re.I)
+
+
+def classify(account, text):
+    """Recognize a preference or a training commitment. An ordinary remark stays an ordinary message."""
+    kind = wording_kind(text)
+    if not kind or REQUEST.match(text.strip().replace("’", "'")):
+        return
+    explicit = kind == "preference" and not re.match(r"i (?:like|favor)\b", text.strip(), re.I)
+    if explicit or TRAINING.search(text) or named(account, text):
+        return kind
+
+
+def wording_kind(text):
     # Accept first-person commitments only. Quoting, wondering and trying
     # to recall an earlier choice never add another source of support.
     text = text.strip().lower().replace("’", "'")

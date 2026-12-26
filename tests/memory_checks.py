@@ -142,6 +142,25 @@ def deletion(c, other):
     return deleted, survivor["id"]
 
 
+def ordinary_remarks(c):
+    """Remarks and requests are answered as messages. Only training commitments and preferences are kept."""
+    bench = lifts(c)["bench"]
+    c.log("2026-11-25", lift(bench, done(200)))
+    key = c.use("exercises", dict(name="Zercher", resistance="weight"))["id"]
+    for text in ("I'll be traveling next week.", "I like to see how my bench moved this year", "I'll check my squat later.",
+                 "I'm no longer hungry.", "I'll upload the rest of my workouts tomorrow", "I like this chart", "I will call my sister"):
+        reply = str(ask(c, text, fresh=True))
+        assert "Saved your" not in reply and "historical" not in reply, text
+        assert not c.use("chat/memories"), text
+    assert "200 lb" in str(ask(c, "I like to see how my bench moved this year", fresh=True))
+    for count, (text, kind) in enumerate((("I'll deload next week.", "decision"), ("I plan to eat 180 g protein a day", "decision"),
+            ("I'll try Zerchers twice a week", "decision"), ("I prefer short answers", "preference"),
+            ("I like neutral grip for rows", "preference"), ("My goal is a 500 lb deadlift", "preference")), 1):
+        assert "Saved your " + kind in str(ask(c, text, fresh=True)), text
+        assert len(c.use("chat/memories")) == count
+    assert next(x for x in c.use("chat/memories") if "Zerchers" in x["statement"])["exercise_id"] == key
+
+
 def meanings(c, other):
     bench = lifts(c)["bench"]
     for day, note in enumerate(("I felt glassy", "I felt glassy", "The rep felt glassy", "I never felt glassy"), 1):
@@ -226,6 +245,7 @@ def verify_memory(request, host, sql):
             approval = signup(request, host, "memory-approval")
             deferred_review(approval)
             quoted_source(signup(request, host, "memory-quotes"))
+            ordinary_remarks(signup(request, host, "memory-remarks"))
             ask(approval, "I'll try pushdowns once a week.", fresh=True)
             ask(approval, "I stopped doing pushdowns.")
             assert one(approval, "decision")["status"] == "historical"

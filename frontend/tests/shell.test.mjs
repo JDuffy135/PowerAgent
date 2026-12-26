@@ -789,7 +789,8 @@ test("an import resumes without the file, saves from the summary and recovers a 
       if (command.action === "save") {
         assert.ok(review.summary);
         writes++;
-        review = { ...review, receipt: { totals: review.totals }, summary: false, revision: 3 };
+        // The receipt keeps the count from the time of saving. Two items were settled since.
+        review = { ...review, receipt: { totals: { ...review.totals, unresolved: 2 } }, summary: false, revision: 3 };
         throw Error("Synthetic interrupted acknowledgement");
       }
       assert.equal(command.decisions[0].action, "summary");
@@ -815,6 +816,7 @@ test("an import resumes without the file, saves from the summary and recovers a 
   await user.click(button("Save import"));
   await app.heading("Import saved");
   assert.equal(writes, 1);
+  assert.ok(ui.getByText(/· 0 unresolved questions/));
   assert.ok(!ui.queryByRole("button", { name: "Save import" }));
 });
 

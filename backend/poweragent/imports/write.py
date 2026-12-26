@@ -1,5 +1,6 @@
 """Apply an already rechecked plan inside the request's account-locked transaction."""
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -37,6 +38,15 @@ def saved_part(activity):
     return dict(activity, sets=rows) if rows or noted or activity.get("skipped") else None
 
 
+def elapsed(seconds):
+    """Keep a minute or more readable, as it would be typed by hand."""
+    if seconds is None or Decimal(seconds) < 60 or Decimal(seconds) % 1:
+        return seconds
+    minutes, rest = divmod(int(Decimal(seconds)), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{rest:02}" if hours else f"{minutes}:{rest:02}"
+
+
 def result(row, grouped):
     load, duration, distance = row["load"], row.get("duration"), row.get("distance")
     value = dict(reps=row.get("reported_reps"), full_reps=row.get("full_reps"),
@@ -52,7 +62,7 @@ def result(row, grouped):
     else:
         value["resistance"] = "unknown"
     if duration:
-        value.update(duration=duration["value"], approximate_duration=duration["approximate"])
+        value.update(duration=elapsed(duration["value"]), approximate_duration=duration["approximate"])
     if distance:
         value["distance"] = {k: distance[k] for k in ("value", "unit", "approximate")}
     return value
