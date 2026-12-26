@@ -1,0 +1,105 @@
+Sep 7, 2026: 2850 kcal, 180g protein, 343g carbs, 84g fat
+Sep 8, 2026: 2910 kcal, 182g protein, 355g carbs, 85g fat
+Sep 9, 2026: 2970 kcal, 189g protein, 363g carbs, 85g fat
+Sep 10, 2026: 2970 kcal, 184g protein, 358g carbs, 89g fat
+Sep 11, 2026: 2840 kcal, 182g protein, 352g carbs, 78g fat
+Sep 12, 2026: 3110 kcal, 182g protein, 407g carbs, 84g fat
+Sep 13, 2026: 175g protein, 400g carbs, 87g fat
+Sep 14, 2026: 3000 kcal, 179g protein, 377g carbs, 86g fat
+Sep 15, 2026: 3000 kcal, 181g protein, 379g carbs, 84g fat
+Sep 16, 2026: 2930 kcal, 173g protein, 375g carbs, 82g fat
+Sep 17, 2026: 2930 kcal, 179g protein, 354g carbs, 89g fat
+Sep 18, 0226: 2910 kcal, 187g protein, 362g carbs, 79g fat
+Sep 19, 2026: 3020 kcal, 185g protein, 376g carbs, 86g fat
+Sep 21, 2026: 2920 kcal, 186g protein, 372g carbs, 77g fat
+Sep 22, 2026: 177g protein, 371g carbs, 78g fat
+Sep 23, 2026: 2890 kcal, 182g protein, 353g carbs, 83g fat
+Sep 24, 2026: 3010 kcal, 186g protein, 372g carbs, 86g fat
+Sep 25, 2026: 3020 kcal, 173g protein, 387g carbs, 87g fat
+Sep 26, 2026: 3100 kcal, 186g protein, 384g carbs, 91g fat
+Sep 27, 2026: 3120 kcal, 184g protein, 388g carbs, 92g fat
+Sep 28, 2026: 2940 kcal, 181g protein, 357g carbs, 88g fat
+Sep 29, 2026: 2910 kcal, 178g protein, 354g carbs, 87g fat
+Sep 30, 2026: 2970 kcal, 178g protein, 385g carbs, 80g fat
+Oct 1, 2026: 2920 kcal, 175g protein, 371g carbs, 82g fat
+Oct 2, 2026: 2870 kcal, 175g protein, 364g carbs, 79g fat
+Oct 3, 2026: 3230 kcal, 183g protein, 417g carbs, 92g fat
+Oct 3, 2026: 3420 kcal, 171g protein, 432g carbs, 112g fat
+Oct 4, 2026: 182g protein, 376g carbs, 83g fat
+Oct 5, 2026: 3000 kcal, 189g protein, 383g carbs, 79g fat
+Oct 6, 2026: 2990 kcal, 174g protein, 378g carbs, 87g fat
+Oct 7, 2026: 3070 kcal, 181g protein, 393g carbs, 86g fat
+Oct 8, 2026: 2880 kcal, 174g protein, 360g carbs, 83g fat
+Oct 9, 2026: 2830 kcal, 181g protein, 353g carbs, 77g fat
+Oct 10, 2026: 3140 kcal, 177g protein, 411g carbs, 88g fat
+Oct 12, 2026: 3010 kcal, 183g protein, 368g carbs, 90g fat
+Oct 13, 2026: 175g protein, 375g carbs, 77g fat
+Oct 14, 2026: 174g protein, 354g carbs
+Oct 15, 2026: 3040 kcal, 186g protein, 386g carbs, 84g fat
+Oct 16, 2026: 2870 kcal, 177g protein, 361g carbs, 80g fat
+Oct 17, 2026: 3130 kcal, 186g protein, 382g carbs, 95g fat
+Oct 18, 2026: 3100 kcal, 175g protein, 389g carbs, 94g fat
+Oct 19, 2026: 3000 kcal, 185g protein, 360g carbs, 91g fat
+Oct 20, 2026: 2960 kcal, 173g protein, 393g carbs, 77g fat
+Oct 21, 2026: 2980 kcal, 189g protein, 354g carbs, 90g fat
+Oct 22, 2026: 176g protein, 380g carbs, 84g fat
+Oct 23, 2026: 2910 kcal, 188g protein, 355g carbs, 82g fat
+Oct 24, 2026: 3110 kcal, 187g protein, 396g carbs, 86g fat
+Oct 25, 2026: 3180 kcal, 187g protein, 401g carbs, 92g fat
+Oct 26, 2026: 2950 kcal, 178g protein, 373g carbs, 83g fat
+Oct 27, 2026: 2900 kcal, 180g protein, 355g carbs, 84g fat
+Oct 28, 2026: 3060 kcal, 178g protein, 388g carbs, 88g fat
+Oct 29, 2026: 2960 kcal, 182g protein, 377g carbs, 80g fat
+Oct 30, 2026: 3040 kcal, 176g protein, 388g carbs, 87g fat
+Nov 1, 2026: 3100 kcal, 189g protein, 393g carbs, 86g fat
+Nov 2, 2026: 2250 kcal, 206g protein, 221g carbs, 60g fat
+Nov 3, 2026: 2140 kcal, 204g protein, 188g carbs, 64g fat
+Nov 4, 2026: 196g protein, 198g carbs, 58g fat
+Nov 5, 2026: 212g protein, 196g carbs, 58g fat, 188g protein
+Nov 6, 2026: 2120 kcal, 193g protein, 210g carbs, 56g fat
+Nov 7, 2026: 2340 kcal, 206g protein, 214g carbs, 73g fat
+Nov 8, 2026: 2260 kcal, 191g protein, 218g carbs, 69g fat
+Nov 9, 2026: 2190 kcal, 191g protein, 212g carbs, 64g fat
+Nov 10, 2026: 2030 kcal, 197g protein, 191g carbs, 53g fat
+Nov 11, 2026: 2300 kcal, 206g protein, 217g carbs, 67g fat
+Nov 12, 2026: 2080 kcal, 193g protein, 185g carbs, 63g fat
+Nov 13, 2026: 208g protein, 194g carbs, 67g fat
+Nov 14, 2026: 2270 kcal, 205g protein, 218g carbs, 64g fat
+Nov 16, 2026: 2130 kcal, 197g protein, 199g carbs, 61g fat
+Nov 17, 2026: 2160 kcal, 204g protein, 214g carbs, 54g fat
+Nov 18, 2026: 2100 kcal, 199g protein, 187g carbs, 62g fat
+Nov 19: 2150 kcal, 204g protein, 194g carbs, 62g fat
+Nov 20, 2026: 2130 kcal, 197g protein, 215g carbs, 54g fat
+Nov 21, 2026: 2130 kcal, 193g protein, 205g carbs, 60g fat
+Nov 22, 2026: 195g protein, 240g carbs, 62g fat
+Nov 23, 2026: 2110 kcal, 201g protein, 189g carbs, 61g fat
+Nov 24, 2026: 2140 kcal, 193g protein, 220g carbs, 54g fat
+Nov 25, 2026: 2070 kcal, 194g protein, 205g carbs, 53g fat
+Nov 26, 2026: Thanksgiving, did not track
+Nov 27, 2026: 2300 kcal, 205g protein, 222g carbs, 66g fat
+Nov 28, 2026: 2310 kcal, 192g protein, 247g carbs, 62g fat
+Nov 29, 2026: 2230 kcal, 199g protein, 205g carbs, 68g fat
+Nov 30, 2026: 2220 kcal, 204g protein, 211g carbs, 62g fat
+Dec 1, 2026: 2130 kcal, 209g protein, 201g carbs, 54g fat
+Dec 2, 2026: 2070 kcal, 193g protein, 198g carbs, 56g fat
+Dec 3, 2026: 2190 kcal, 200g protein, 209g carbs, 62g fat
+Dec 4, 2026: 196g protein, 222g carbs, 64g fat
+Dec 5, 2026: 2270 kcal, 195g protein, 239g carbs, 59g fat
+Dec 6, 2026: 2320 kcal, 191g protein, 240g carbs, 66g fat
+Dec 7, 2026: 2090 kcal, 204g protein, 191g carbs, 57g fat
+Dec 8, 2026: 2180 kcal, 195g protein, 198g carbs, 67g fat
+Dec 9, 2026: 2200 kcal, 196g protein, 214g carbs, 62g fat
+Dec 10, 2027: 2300 kcal, 209g protein, 217g carbs, 66g fat
+Dec 11, 2026: 2130 kcal, 204g protein, 197g carbs, 58g fat
+Dec 13, 2026: 194g protein, 225g carbs, 65g fat
+Dec 14, 2026: 2610 kcal, 186g protein, 306g carbs, 71g fat
+Dec 15, 2026: 2740 kcal, 192g protein, 311g carbs, 81g fat
+Dec 16, 2026: 2560 kcal, 186g protein, 302g carbs, 67g fat
+Dec 17, 2026: 2660 kcal, 186g protein, 301g carbs, 79g fat
+Dec 18, 2026: 2640 kcal, 191g protein, 297g carbs, 77g fat
+Dec 19, 2026: 2910 kcal, 198g protein, 354g carbs, 78g fat
+Dec 20, 2026: 2820 kcal, 194g protein, 322g carbs, 84g fat
+Dec 21, 2026: 2650 kcal, 188g protein, 297g carbs, 79g fat
+Dec 22, 2026: 188g protein, 320g carbs, 74g fat
+Dec 23, 2026: 2660 kcal, 190g protein, 323g carbs, 68g fat
+Dec 24, 2026: 2710 kcal, 186g protein, 318g carbs, 77g fat
