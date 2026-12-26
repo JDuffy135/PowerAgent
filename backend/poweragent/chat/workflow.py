@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 from pydantic import StrictBool
 
 from poweragent.accounts.auth import Account, scope
-from poweragent.chat import evidence
+from poweragent.chat import evidence, memory, recall
 from poweragent.chat.selection import Input, resolve
 from poweragent.core.readiness import connect
 from poweragent.models.runtime import ModelError, models
@@ -73,30 +73,44 @@ class State(TypedDict):
     job: dict
 
 
+def selection_plan(account, job, proposal):
+    selected = job["selection"]
+    if selected.get("review"):
+        item = memory.get(account, UUID(selected["review"]))
+        if item["status"] != "needs_review" or item["revision"] != selected["revision"]:
+            raise HTTPException(409, "Review changed.")
+        return item["scope"]
+    special = recall.intent(job["question"], job["anchor"])
+    if special and not selected.get("reference"):
+        return special
+    return resolve(account, job["question"], job["anchor"], selected.get("previous") or {},
+                   selected.get("reference"), selected.get("choices", {}), proposal)
+
+
 def operator(state):
     job = state["job"]
     if not job.get("extra"):
         previous = job["selection"].get("previous") or {}
         # A known selection can change even while the operator is interpreting the question.
         with owned(job["owner"]) as account:
-            initial = resolve(account, job["question"], job["anchor"], previous, job["selection"].get("reference"),
-                              job["selection"].get("choices", {}), {})
+            initial = selection_plan(account, job, {})
             if initial["tool"] not in ("notes", "clarify"):
                 job["plan"] = initial
                 job["snapshot"] = collect(job, account).answer()
-        job["proposal"] = call(job, "operator",
+        job["proposal"] = {} if initial["tool"] in ("capture", "history") or job["selection"].get("review") else call(job, "operator",
             "Select the relevant training read. Use recall for last machine setup, notes for experiences, "
             "annual for competition lift progress, strength for records or e1RM, training for volume or duration. "
             "Use clarify if unrelated. Analysis is needed for investigations, multiple lifts or requested adjustments.",
             {"question": job["question"], "previous_measure": previous.get("tool"),
              "attachment": job["selection"].get("reference", {}).get("tool")}, Operator)
         with owned(job["owner"]) as account:
-            plan = resolve(account, job["question"], job["anchor"], previous, job["selection"].get("reference"),
-                           job["selection"].get("choices", {}), job["proposal"])
+            plan = selection_plan(account, job, job["proposal"])
         if plan["tool"] != initial["tool"]:
             job.pop("snapshot", None)
         job["plan"] = plan
     plan = job["plan"]
+    if job["selection"].get("review") and plan.get("extra"):
+        job["extra"] = plan["extra"]
     if plan["tool"] == "notes" or job.get("extra") == "notes":
         query = plan["topic"]
         queries = [query, *([search.TIRED_QUESTION] if wording.TIREDNESS.search(query) else [])]
@@ -116,7 +130,14 @@ def collect(job, account, extra=None):
     permitted(account, job["expected"], lock=True)
     result = evidence.Evidence(account, job["expected"], job["plan"])
     try:
-        evidence.read(result, job.get("vectors"), extra)
+        if job["plan"]["tool"] in ("history", "capture", "experiment"):
+            recall.history(result)
+        else:
+            evidence.read(result, job.get("vectors"), extra)
+            if not job["selection"].get("review"):
+                recall.context(result)
+            else:
+                recall.changes(result, job["selection"]["review"])
     except (HTTPException, ValueError, KeyError):
         result.gaps.append("A selected source or calculation is unavailable. Check the dates and filters.")
     return result
@@ -137,6 +158,12 @@ def analyst(state):
     # Send a compact selection. The checked result retains the full list of contributors.
     context = [x for x in result["evidence"] if "Profile" in x["text"] or "RPE" in x["text"]]
     items = result["lines"][:24] + context[:5] + result["evidence"][-4:]
+    # A memory may have been withdrawn since the operator read it.
+    with owned(job["owner"]) as account:
+        if not rows(account, "SELECT id FROM chat_requests WHERE user_id=%s AND id=%s AND status='active' AND NOT excluded",
+                    (job["id"],)) or collect(job, account, job.get("extra")).answer() != result:
+            job.update(changed=True, more=False)
+            return state
     choice = call(job, "analyst",
         "Test the premise against the measurements and counterexamples. Select two competing explanations "
         "to examine. Choose the most useful focus for a small experiment if requested. Request notes or body "
@@ -171,9 +198,14 @@ def interpret(job, result):
         elif plan["investigate"]:
             result.add("These observations alone cannot establish a cause. Check comparable tests before assuming a plateau.")
             for focus in dict.fromkeys([choice["focus"], choice["alternative"]]):
-                result.add("Hypothesis to check · " + HYPOTHESES[focus])
+                result.add("Hypothesis to check · " + HYPOTHESES[focus])["inference"] = True
         if plan["suggest"]:
-            result.add("Optional experiment · " + OPTIONS[choice["focus"]])
+            option = OPTIONS[choice["focus"]]
+            if "accessor" in job["question"].lower() and "bench" in job["question"].lower():
+                option = "Try a small amount of rope pushdown work to test elbow extension strength. Track comparable bench singles and effort."
+            result.add("Optional experiment · " + option)
+    if job.get("analysis") and plan["tool"] == "experiment":
+        result.add("Competing explanation to check · " + HYPOTHESES[job["analysis"]["focus"]])
     if "analysis" in job:
         result.tools.append("analyst")
     reply = result.answer()
@@ -184,10 +216,21 @@ def interpret(job, result):
 def finish(account, job, status, reply=None):
     sources = {UUID(s["id"]) for line in (reply or {}).get("lines", []) + (reply or {}).get("evidence", [])
                for s in line["sources"]}
+    plan = dict(job.get("plan", {}))
+    if job.get("extra"):
+        plan["extra"] = job["extra"]
+    if job.get("selection", {}).get("repeat"):
+        sources.add(UUID(job["selection"]["repeat"]))
+    exercise = plan.get("filters", {}).get("exercise_id", [])
+    stamp = None
+    if reply and any(line.get("inference") for line in reply["lines"] + reply["evidence"]):
+        stamp = memory.version(account, plan, memory.links_for(reply))
     account.db.execute("""
-        UPDATE chat_requests SET status=%s,plan=%s,reply=%s,dependencies=%s
+        UPDATE chat_requests SET status=%s,plan=%s,reply=%s,dependencies=%s,
+            exercise_id=coalesce(exercise_id,%s),evidence_version=%s
         WHERE user_id=%s AND id=%s AND generation=%s AND status='active'
-    """, (status, Jsonb(job.get("plan", {})), Jsonb(reply) if reply else None, list(sources),
+    """, (status, Jsonb(plan), Jsonb(reply) if reply else None, list(sources),
+          exercise[0] if len(exercise)==1 else None, stamp,
           account.user_id, job["id"], GENERATION))
 
 
@@ -196,9 +239,7 @@ def verify(state):
     with owned(job["owner"]) as account:
         # Verify again and publish under the same lock as saves. No inference inside it.
         result = collect(job, account, job.get("extra"))
-        selection = job["selection"]
-        current = resolve(account, job["question"], job["anchor"], selection.get("previous"), selection.get("reference"),
-                          selection.get("choices", {}), job["proposal"])
+        current = selection_plan(account, job, job["proposal"])
         if job.get("changed") or current != job["plan"] or result.answer() != job["read"]:
             finish(account, job, "outdated")
         else:

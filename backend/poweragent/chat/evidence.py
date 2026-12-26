@@ -244,6 +244,8 @@ class Evidence:
         data = self.query("recall", search.RecallQuery, search.recall,
                           exercise_id=filters["exercise_id"][0], **{k: filters[k] for k in ("first", "last") if k in filters})
         self.scope.append(f"{exercise_label(data['exercise'])} · {filters.get('first', 'Earliest saved')} to {filters['last']}")
+        if pin := data.get("preferred"):
+            self.add("Preferred setup · " + pin["statement"], [citation("memories", pin, pin["discussed"])])
         performed = data["last_performed"]
         if not performed:
             self.gaps.append("No saved performance for this exercise in range.")
@@ -291,8 +293,16 @@ class Evidence:
             exercise = item["exercise"]
             link = {**item["source"], "date": item["date"], "approximate": item["approximate_date"],
                     **item["location"]}
-            self.add(f"{labels[item['wording']]}" + (f" · {exercise_label(exercise)}" if exercise else "") +
-                     f" · “{item['excerpt']}”", [link], detail=index >= 5)
+            meaning = item.get("interpretation")
+            label = labels[item["wording"]]
+            links = [link]
+            if meaning:
+                label = ("User-corrected" if meaning["kind"] == "correction" else "Saved meaning") + " · " + meaning["statement"]
+                links.append(citation("memories", meaning, meaning["discussed"]))
+            line = self.add(label + (f" · {exercise_label(exercise)}" if exercise else "") +
+                            f" · “{item['excerpt']}”", links, detail=index >= 5)
+            if not meaning and item["wording"] == "related":
+                line["inference"] = True
         self.add(f"{data['counts']['notes_matching_words']} notes matched by wording", detail=True)
 
 
@@ -339,7 +349,7 @@ def compare(e):
                 value = series["bests"][measure]
                 if value:
                     e.best(f"{label}{series['exercise']['name']} {measure.replace('_', ' ')}", value)
-        if e.plan["investigate"] or e.plan["suggest"]:
+        if e.plan["investigate"] or e.plan["suggest"] or e.plan["tool"] == "experiment":
             for kind in ("bodyweight", "nutrition"):
                 e.body(period["body"], kind, label, True)
     for pair in data["changes"]:

@@ -2,7 +2,7 @@
 from datetime import date
 import unittest
 
-from poweragent.chat.dates import BLOCKS, dates, recent
+from poweragent.chat.dates import BLOCKS, dates, experiment_window, recent
 
 
 class Calendar(unittest.TestCase):
@@ -25,6 +25,21 @@ class Calendar(unittest.TestCase):
                 self.assertEqual(tuple(map(str, dates(phrase, anchor))), (first, last))
         self.assertEqual(dates("past month", date(2024, 3, 31))[0], date(2024, 3, 1))
         self.assertIsNone(dates("program week 3", anchor))
+
+    def test_experiment_window(self):
+        discussed, today = date(2026, 12, 5), date(2027, 2, 10)
+        jan = dict(starts_on=date(2027, 1, 1), ends_on=date(2027, 1, 31))
+        feb = dict(starts_on=date(2027, 2, 1), ends_on=None)
+        def window(text, blocks=()):
+            return experiment_window(text, discussed, today, blocks)
+        self.assertEqual(window("starting Dec 1"), (date(2026, 12, 1), today, None))
+        self.assertEqual(window("starting 2027-01-05"), (date(2027, 1, 5), today, None))
+        self.assertEqual(window("starting 2026-12-01 through 2026-12-15"),
+                         (date(2026, 12, 1), date(2026, 12, 15), None))
+        self.assertEqual(window("next block", [feb, jan]), (jan["starts_on"], jan["ends_on"], jan))
+        self.assertIsNone(window("next block", [feb, jan, jan.copy()]))
+        self.assertIsNone(window("next block"))
+        self.assertEqual(window("twice a week"), (date(2026, 12, 6), today, None))
 
     def test_blocks(self):
         anchor = date(2026, 11, 30)

@@ -1,6 +1,6 @@
 # PowerAgent development
 
-The development stack supports manual entry, local models, text previews, account-scoped import review and saving, Trends, Chat and local search over training notes. Use synthetic data for development checks.
+The development stack supports manual entry, local models, text previews, account-scoped import review and saving, Trends, persistent Chat and local search across training notes, conversations and saved memories. Use synthetic data for development checks.
 
 ## Quick check
 
@@ -34,7 +34,7 @@ Run `npm ci && npm test` in [frontend](frontend/) with Node 22 to build and test
 | `models` | Model providers and account notices |
 | `analytics` | Training calculations and the services behind Trends |
 | `search` | Keyword and meaning search, setup recall and the background index |
-| `chat` | Conversation checkpoints, selection, verified evidence and the operator/analyst graph |
+| `chat` | Conversation history, memory controls and evidence revisions, selection, verified evidence and the operator/analyst graph |
 | [backend/migrations](backend/migrations/) | Append-only SQL files |
 | [frontend/src](frontend/src/) | `main.tsx` starts the app and `shell.tsx` holds navigation. The `account`, `training`, `records`, `imports`, `trends` and `chat` folders hold the screens. |
 | [frontend/public](frontend/public/) | The HTML page and styles |
@@ -123,13 +123,25 @@ The [shell](frontend/src/shell.tsx) opens Upload on the transition from incomple
 
 **Open chat panel** keeps the current page. **Chat** opens the full-screen view. **Return to panel** brings back the previous page. Escape dismisses the account menu, moves full-screen Chat to the panel or closes the panel. Separate unsent drafts stay in this tab during navigation. Reloading, signing out or session expiry clears them.
 
-**Send question** submits the text and any explicit Trends selection. Both Chat views use the same request. The application keeps the active conversation across restarts. Sending the first question in a different draft asks for confirmation before replacing the saved exchange. An archive of earlier conversations and saved memories are outside Phase 17.
+**Send question** submits the text and any explicit Trends selection. Both Chat views use the same request. Open **New conversation** to start a separate thread. The **Conversation** list reopens earlier exchanges by date and opening question. Old messages keep their wording and displayed units. The most recently submitted conversation opens after a reload.
 
 **Show evidence** lists the supporting calculations, filters, exclusions and records. Select a date to inspect or correct the source, then **Return to Chat**. Chat itself has no training or import write tools. It reads only saved history. A paused review remains in Upload.
 
 The browser checks the original request on reconnect. **Retry** starts another generation after interruption or a model failure. **Run again** rechecks current evidence for the original question if something changed while it was being answered. Neither action runs automatically. If a model is offline, the app can still answer supported lookups and show verified calculations. Check **Model status** for the configured routes.
 
 Use `npm test` in [frontend](frontend/) to exercise navigation with controlled accounts and [scripts/smoke](scripts/smoke) to verify real setup, transaction rollback, concurrent retries and account-specific records on disposable storage.
+
+### Managing memories in Chat
+
+**Saved memories** shows the source, discussion date, scope and evidence. Explicit first-person statements such as “I prefer a neutral grip” and “I’ll try rope pushdowns starting 2026-12-01” are remembered automatically. Check the acknowledgement and edit a memory if the wording or exercise is wrong. A suggestion alone is never a decision. **No longer current** keeps an earlier decision available as history.
+
+- Ask whether an accessory change helped a named lift. Chat checks completed sets for the chosen exercise and compares equally long periods before and during the experiment. An explicit start date or “next block” helps specify its scope. Without either, the check starts the day after the decision. A missing log leaves follow-through unverified.
+- **Remember** saves a labeled inference. If supporting records or the comparison group change, **Needs review** appears. Select **Revisit with current evidence** to rerun the saved selection. Only **Confirm replacement** adopts a new inference. Leaving the view keeps the earlier one flagged.
+- In **Search**, open **Clarify this occurrence** on a note to explain the wording. After a reply citing one note, “That note meant …” also applies to that occurrence. To generalize, open its correction in **Saved memories** and choose **Remember this meaning**. Include the subject in the wording or context. Forgetting that meaning leaves individual corrections in place.
+- **Pin a preferred setup** saves a cue for one exercise. Edit or unpin it independently of the last recorded setup.
+- **Forget** keeps the messages readable and excludes the source exchange and replies that used the memory from search and assistant recall. **Delete conversation** previews removal and identifies memories with other support. **Cancel** leaves the conversation intact. **Delete permanently** removes the exchange and its exclusive memories. Training records survive both actions.
+
+[scripts/smoke](scripts/smoke) includes the [synthetic A17, A18 and isolation scenarios](tests/memory_checks.py). The live option above runs five independent accessory trials. Indexing long replies and running both model roles together can slow a CPU-only installation.
 
 ### Exercise library
 
@@ -199,16 +211,16 @@ Run `PYTHONPATH=backend python3 tests/training_math_checks.py` for the calculati
 
 ### Search services
 
-Signed-in POST requests search saved training notes without calling a chat model. The search text travels in the request body, not the URL. Open **Search** in Chat. Use **From**, **Through** and **Exercise** to narrow a long history before ranking. Open a result to see the source. **Return to Chat** restores the search, and **Back to conversation** restores the draft. A possible denial is a wording cue. Read the excerpt before interpreting it. A related passage alone cannot establish what the lifter felt. Reduced meaning coverage can hide relevant results.
+Signed-in POST requests search saved sources without calling a chat model. The search text travels in the request body, not the URL. Open **Search** in Chat. Select **Training notes**, **Conversations** and **Saved memories** together or separately. Use **From**, **Through** and **Exercise** to narrow a long history before ranking. Open a result to see the source. **Return to Chat** restores the search, and **Back to conversation** restores the draft. A possible denial is a wording cue. Read the excerpt before interpreting it. A related passage alone cannot establish what the lifter felt. Reduced meaning coverage can hide relevant results.
 
 | Path | Returns |
 | --- | --- |
-| `/api/search` | Notes that match a `query` by wording or meaning, each with its excerpt, date, exercise, sets, session and source link |
+| `/api/search` | Matching passages by wording or meaning with source, speaker or field, date, excerpt, exercise and a direct link |
 | `/api/search/recall` | The latest performance of one `exercise_id` and the latest note about its setup, which can come from different sessions |
 
-Put exact wording in quotation marks. Narrow a search with `first`, `last`, `exercise_id`, `block_id`, `phase_id`, `kinds`, `straps`, `belt` and `elbow_wraps`, and page with `limit` and `offset`. Each result says whether its words were `mentioned`, `denied` or `mixed`, or whether it is only `related` in meaning. `coverage` reports how many notes were searched and whether meaning search was complete.
+Use `sources` with any combination of `training_notes`, `conversations` and `memories`. Omitting it searches training notes only. Put exact wording in quotation marks. Narrow a search with `first`, `last`, `exercise_id`, `block_id`, `phase_id`, `kinds`, `straps`, `belt` and `elbow_wraps`, and page with `limit` and `offset`. Each result says whether its words were `mentioned`, `denied` or `mixed`, or whether it is only `related` in meaning. `coverage` reports how many notes were searched and whether meaning search was complete.
 
-The worker reads new and edited notes every few seconds and stores local embeddings from `EMBEDDING_MODEL`. Search reads the notes themselves, so corrections and deletions apply at once. When Ollama is unavailable, words, quotes, exercise names and recall keep working, and the worker catches up within about a minute of its return. Changing `EMBEDDING_MODEL` and restarting replaces the index automatically. Run `scripts/rebuild-search` to rebuild it by hand, including after pulling a new version of a model under the same name. Indexing one year of notes took about two and a half minutes on six VM cores.
+The worker reads new and edited passages every few seconds and stores local embeddings from `EMBEDDING_MODEL`. Search reads the notes themselves, so corrections and deletions apply at once. When Ollama is unavailable, words, quotes, exercise names and recall keep working, and the worker catches up within about a minute of its return. Changing `EMBEDDING_MODEL` and restarting replaces the index automatically. Run `scripts/rebuild-search` to rebuild it by hand, including after pulling a new version of a model under the same name. Indexing one year of notes took about two and a half minutes on six VM cores.
 
 Run `PYTHONPATH=backend python3 tests/search_text_checks.py` for the wording rules. `scripts/smoke` exercises the services with a synthetic embedding server, or with the real model when `POWERAGENT_CHECK_MODELS=1`.
 

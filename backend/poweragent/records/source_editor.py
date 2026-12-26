@@ -454,6 +454,12 @@ def prune_weigh_in_order(account, key):
 
 def delete_source(account, kind, key, original, sources):
     db, owner = account.db, account.user_id
+    # A clarification belongs to a single occurrence. A separately saved
+    # meaning, pin or decision can stand without that occurrence.
+    db.execute("""DELETE FROM memories WHERE user_id=%s AND kind='correction'
+        AND evidence->0->>'id'=%s""", (owner, str(key)))
+    db.execute("""UPDATE memories SET status='needs_review' WHERE user_id=%s AND kind='interpretation'
+        AND EXISTS (SELECT FROM jsonb_array_elements(evidence) s WHERE s->>'id'=%s)""", (owner, str(key)))
     # Retire dependent replies atomically. A future follow-up uses only the scope.
     db.execute("""
         UPDATE chat_requests SET reply=NULL,status='outdated'

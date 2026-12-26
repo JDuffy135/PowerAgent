@@ -34,7 +34,7 @@ class Embeddings:
 
     def __init__(self, host):
         self.host = host
-        self.name = os.environ["COMPOSE_PROJECT_NAME"] + "-embeddings"
+        self.name = os.environ["COMPOSE_PROJECT_NAME"] + "-embeddings-" + secrets.token_hex(4)
 
     def start(self):
         if LIVE:
@@ -60,8 +60,8 @@ def on(result, day, text=""):
     return row
 
 
-def signup(request, host, name):
-    cookie = request("register", dict(username=name, password=secrets.token_urlsafe(),
+def signup(request, host, name, password=None):
+    cookie = request("register", dict(username=name, password=password or secrets.token_urlsafe(),
                                       code=host("scripts/account", "invite")))
     c = Searcher(request, name, cookie)
     c.use("profile/setup", dict(birth_date="1998-01-10", gender="Synthetic", height={"value": "180", "unit": "cm"},

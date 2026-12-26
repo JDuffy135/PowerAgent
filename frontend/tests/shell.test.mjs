@@ -227,7 +227,7 @@ test("keyboard navigation, filters, Upload selections and independent Chat draft
   assert.ok(doc.activeElement === button("Open chat panel"));
   await user.keyboard("{Enter}");
   assert.equal(ui.getByLabelText("Draft question").value, "First draft");
-  assert.ok(requests.every(url => ["/api/auth/session", "/api/profile", "/api/body-entry/form", "/api/imports", "/api/analytics/options", "/api/chat"].includes(url)));
+  assert.ok(requests.every(url => ["/api/auth/session", "/api/profile", "/api/body-entry/form", "/api/imports", "/api/analytics/options", "/api/chat/conversations"].includes(url)));
 });
 
 test("loading, failure, retry and empty history stay distinct", async t => {
@@ -1014,7 +1014,8 @@ test("Chat attaches Trends, rejoins a lost response, shows evidence and requires
         turn = { id: request.id, conversation_id: request.conversation_id, status: "active", question: request.text ?? "Again" };
         if (sent.length === 1) throw Error("Acknowledgement lost");
       }
-      if (path === "/api/chat" && !options.body) return Response.json(turn ? [turn] : []);
+      if (path === "/api/chat/conversations") return Response.json([]);
+      if (path.startsWith("/api/chat?conversation_id=") && !options.body) return Response.json(turn ? [turn] : []);
       if (finish && !options.body) {
         assert.equal(path, "/api/chat/" + turn.id);
         turn = sent.length === 1 ? { ...turn, status: "outdated" } : {
@@ -1064,16 +1065,16 @@ test("Search in Chat keeps filters and draft, opens the record and distinguishes
   await app.user.click(app.button("Chat"));
   await app.user.type(app.ui.getByLabelText("Draft question"), "Private draft");
   await app.user.click(app.button("Search"));
-  await app.user.type(app.ui.getByLabelText("Training notes"), "readiness");
+  await app.user.type(app.ui.getByLabelText("Search for"), "readiness");
   await app.user.type(app.ui.getByLabelText("From"), "2026-12-01");
-  await app.user.click(app.button("Search notes"));
+  await app.user.click(app.button("Find matches"));
   await app.ui.findByText(/possible interpretation only/);
   assert.equal(posts[0].first, "2026-12-01");
   await app.user.click(app.button("Open 2026-12-18"));
   await app.user.click(app.button("Return to Chat"));
-  assert.equal(app.ui.getByLabelText("Training notes").value, "readiness");
+  assert.equal(app.ui.getByLabelText("Search for").value, "readiness");
   assert.equal(app.ui.getByLabelText("From").value, "2026-12-01");
-  await app.user.click(app.button("Search notes"));
+  await app.user.click(app.button("Find matches"));
   await app.ui.findByText("No matches in the available results.");
   await app.user.click(app.button("Back to conversation"));
   assert.equal(app.ui.getByLabelText("Draft question").value, "Private draft");
@@ -1088,6 +1089,7 @@ test("a late Chat answer cannot populate another account after sign-out", async 
     undefined, (path, options) => {
       if (options.headers["X-PowerAgent-Account"] === "beta") return Response.json([]);
       if (options.body) sends++;
+      if (path === "/api/chat/conversations") return Response.json([{id:"original", title:"Private", updated:"2026-01-01"}]);
       if (path === "/api/chat/active") {
         requested.resolve();
         return late.promise;
@@ -1109,4 +1111,58 @@ test("a late Chat answer cannot populate another account after sign-out", async 
   await delay(30);
   assert.equal(sends, 0);
   assert.ok(!app.ui.queryByText(/Private/));
+});
+
+test("saved conversations keep separate drafts, memory provenance and a rechecked deletion preview", async t => {
+  const entries = ["first", "second"].map(id => ({id,title:id+" discussion",updated:"2026-12-24"}));
+  const turns = Object.fromEntries(entries.map(({id}) => [id,[{id:id+"-message",conversation_id:id,
+    question:id+" question", status:"complete", reply:{lines:[{text:"Hypothesis for "+id, inference:true, sources:[]}],
+    evidence:[], scope:[], gaps:[]}}]]));
+  const memories = [];
+  const actions = [];
+  const app = await render(t,beta,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,
+    undefined,(path,options) => {
+      if (path === "/api/chat/conversations") return Response.json(entries);
+      if (path.startsWith("/api/chat?")) return Response.json(turns[path.split("=")[1]]);
+      if (path === "/api/chat/memories" && !options.body) return Response.json(memories);
+      const data = JSON.parse(options.body);
+      actions.push(data);
+      if (path === "/api/chat/memories") {
+        assert.equal(data.request_id,"second-message");
+        assert.equal(data.action,"remember");
+        memories.push({id:"memory",revision:1,kind:"interpretation",statement:"Saved inference",origin:"Assistant inference",
+          scope:{},messages:[{kind:"conversations",id:"second-message",conversation_id:"second",date:"2026-12-24"}],evidence:[]});
+        return Response.json({id:"memory"});
+      }
+      assert.equal(path,"/api/chat/delete");
+      assert.equal(data.conversation_id,"second");
+      if (!data.token) return Response.json({token:"reviewed",messages:turns.second,remove:memories,keep:[]});
+      assert.equal(data.token,"reviewed");
+      entries.pop();
+      memories.pop();
+      return Response.json({deleted:"second"});
+    });
+  await app.heading("Upload");
+  await app.user.click(app.button("Chat"));
+  await app.ui.findByText("first question");
+  const draft = app.ui.getByLabelText("Draft question");
+  await app.user.type(draft,"Keep this draft");
+  await app.user.selectOptions(app.ui.getByLabelText("Conversation"),"1");
+  await app.ui.findByText("second question");
+  assert.equal(draft.value,"");
+  await app.user.click(app.button("Remember"));
+  await app.ui.findByText("Saved inference");
+  await app.user.click(app.button("conversations · 2026-12-24"));
+  await app.ui.findByText("second question");
+  await app.user.click(app.button("Delete conversation"));
+  await app.ui.findByText("Memories to remove (1)");
+  await app.user.click(app.button("Cancel"));
+  assert.equal(actions.length,2);
+  await app.user.click(app.button("Delete conversation"));
+  await app.user.click(await app.ui.findByRole("button",{name:"Delete permanently"}));
+  await app.user.selectOptions(app.ui.getByLabelText("Conversation"),"0");
+  await app.ui.findByText("first question");
+  assert.equal(draft.value,"Keep this draft");
+  assert.equal(actions.length,4);
+  assert.ok(!app.ui.queryByText("second question"));
 });

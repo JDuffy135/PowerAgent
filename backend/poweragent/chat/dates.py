@@ -81,6 +81,30 @@ def dates(text, today):
     return None
 
 
+def experiment_window(text, discussed, today, blocks):
+    """Resolve a saved commitment against the date of the follow-up."""
+    start, end = discussed + DAY, today
+    explicit = list(EXPLICIT.finditer(text))
+    if len(explicit) == 1:
+        # A lone start date can be in the future when the choice is made.
+        point = dates(explicit[0].group(), discussed)[0]
+        if re.search(r"\b(through|ending|until)\b", text, re.I):
+            end = min(today, point)
+        else:
+            start = point
+    elif interval := dates(text, discussed):
+        start = interval[0] or start
+        end = min(end, interval[1] or today)
+    block = None
+    if "next block" in text.lower():
+        candidates = sorted((b for b in blocks if b["starts_on"] >= start), key=lambda b: b["starts_on"])
+        if not candidates or (len(candidates) > 1 and candidates[0]["starts_on"] == candidates[1]["starts_on"]):
+            return None
+        block = candidates[0]
+        start, end = block["starts_on"], min(end, block["ends_on"] or end)
+    return start, end, block
+
+
 def recent(blocks, today, phrase, choice=None):
     """Return selected periods, any material tie and number of missing blocks."""
     n = count(phrase[2], 3 if phrase[0].endswith("blocks") else 1)

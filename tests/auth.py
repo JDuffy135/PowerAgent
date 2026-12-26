@@ -21,6 +21,7 @@ from import_checks import verify_imports, resume_import
 from analytics_checks import verify_analytics, resume_analytics
 from search_checks import verify_search, resume_search
 from chat_checks import verify_chat, resume_chat
+from memory_checks import verify_memory, resume_memory
 
 assert os.environ["COMPOSE_PROJECT_NAME"].startswith("pa-smoke-")
 stage, port, directory = sys.argv[1:]
@@ -138,7 +139,7 @@ with contextmanager(signed_in)(request) as account:
 
 
 if stage == "restart":
-    a, b, revoked, period_state, workout_state, body_state, source_state, import_state, analytics_state, search_state, chat_state, local_revision, beta_login = json.loads(state.read_text())
+    a, b, revoked, period_state, workout_state, body_state, source_state, import_state, analytics_state, search_state, chat_state, memory_state, local_revision, beta_login = json.loads(state.read_text())
     alpha_types = ["workouts", "nutrition", "bodyweight", "measurements"]
     a_notices = session(a, "alpha", alpha_types)["modelNotices"]
     request("logout", {}, b)
@@ -196,6 +197,7 @@ if stage == "restart":
     resume_analytics(request, analytics_state)
     resume_search(request, sql, search_state)
     resume_chat(request, chat_state)
+    resume_memory(request, memory_state)
     request("sources/bodyweight/" + deleted_source, cookie=source_cookie, account="source-alpha", status=404)
     request("session", cookie=revoked, status=401)
     print("Sessions, account-specific provider notices, hosted gating and mixed configuration passed after restart")
@@ -297,5 +299,6 @@ import_state = verify_imports(request, host, sql, b)
 analytics_state = verify_analytics(request, host, sql, b)
 search_state = verify_search(request, host, sql, b)
 chat_state = verify_chat(request, host, sql, b)
-state.write_text(json.dumps([a, b, revoked, period_state, workout_state, body_state, source_state, import_state, analytics_state, search_state, chat_state,
+memory_state = verify_memory(request, host, sql)
+state.write_text(json.dumps([a, b, revoked, period_state, workout_state, body_state, source_state, import_state, analytics_state, search_state, chat_state, memory_state,
                              disclosure["revision"], beta]))

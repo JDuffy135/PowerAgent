@@ -167,7 +167,14 @@
       #chat { align-self: start; overflow-wrap: anywhere; }
       #chat .filters { gap: .6rem; margin-bottom: 1rem; }
       #chat .filters label { flex-basis: 9rem; }
-      #chat fieldset { min-width: 0; }
+      #chat fieldset, #chat .filters label, #chat .conversation { min-width: 0; }
+      #chat .conversation { flex: 1 1 15rem; margin: .5rem 0; }
+      #chat .conversation select { text-overflow: ellipsis; }
+      #chat .choices { margin: .5rem 0 1rem; }
+      #chat .profile-check { margin: .25rem 0; }
+      #chat .danger { border-color: #ae7069; color: #ffb6a8; }
+      #chat small { color: #bad0d5; }
+      #chat article:focus { outline-offset: -3px; }
       #chat article { padding: 1rem 0; border-top: 1px solid #45606a; }
       #chat blockquote, #chat .question { white-space: pre-wrap; margin: 0 0 .8rem; padding: .8rem; background: #20363e; border-radius: .6rem; }
       #chat blockquote { border-left: .2rem solid #83abb0; }

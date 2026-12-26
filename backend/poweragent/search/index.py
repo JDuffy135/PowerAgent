@@ -13,7 +13,8 @@ from poweragent.search.wording import passages
 
 VERSION = 1  # Raise after changing how notes are split, so every passage is replaced.
 SOURCE_COLUMNS = {"workouts": "workout_id", "bodyweight": "weight_id", "measurements": "measurement_id",
-                  "nutrition": "nutrition_id", "blocks": "block_id", "phases": "phase_id"}
+                  "nutrition": "nutrition_id", "blocks": "block_id", "phases": "phase_id",
+                  "conversations": "request_id", "memories": "memory_id"}
 NOTES_PER_BATCH = 25
 TEXTS_PER_REQUEST = 64
 INTERVAL = 5
@@ -85,6 +86,7 @@ def index_batch(owner):
     remaining = iter(vectors)
     with connect() as db:
         scope(db, owner)
+        db.execute("SELECT 1 FROM accounts WHERE user_id=%s FOR SHARE", (owner,))
         for note, found in zip(notes, spans):
             store(db, owner, current, note, found, [next(remaining) for _ in found])
     return len(notes) == NOTES_PER_BATCH

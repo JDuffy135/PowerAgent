@@ -105,6 +105,8 @@ def resolve(account, question, anchor, previous, reference, choices, proposal):
     slots = [s for s in analytics.SLOTS if asks(s + "s?")]
     multi = len(slots) > 1 or asks(r"three lifts|3 lifts|big three|sbd|competition lifts")
     suggestion = asks(r"try|adjustments?|suggest\w*|recommend\w*|what (?:small )?change|what should|advice|tweak\w*")
+    if asks(r"maybe|might|thinking of|considering") and "?" not in text:
+        suggestion = False
     investigate = asks(r"why|cause\w*|explain|stall\w*|plateau\w*|carryover|correlat\w*|investigate|helped|declin\w*")
     follow = previous and not reference and (asks(
         r"what about|how about|and|instead|those|that|same|there|them|it|again|just|this time|what else|breakdown"

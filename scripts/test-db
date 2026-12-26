@@ -157,7 +157,17 @@ scripts/migrate --to 12 "${verify[@]}"
 if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
 grep -F "requires --verified-copy" "$tmp/output"
 dump
+scripts/migrate --to 13 "${verify[@]}"
+sql "INSERT INTO chat_requests(user_id,conversation_id,id,anchor,question,selection,generation,status)
+     SELECT user_id,gen_random_uuid(),gen_random_uuid(),current_date,'Keep me','{}',gen_random_uuid(),'stopped' FROM accounts"
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F "requires --verified-copy" "$tmp/output"
+dump
 scripts/migrate "${verify[@]}"
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '014%'") == 13 ]]
+[[ $(sql "SELECT question FROM chat_requests WHERE NOT excluded") == 'Keep me' ]]
+[[ $(sql "SELECT content FROM search_notes WHERE kind='conversations'") == 'Keep me' ]]
+sql "DELETE FROM chat_requests"
 [[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '012%'") == 11 ]]
 [[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '013%'") == 12 ]]
 [[ $(sql "SELECT count(*) FROM chat_requests") == 0 ]]

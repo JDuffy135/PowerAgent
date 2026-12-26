@@ -13,7 +13,7 @@ from poweragent.accounts.profiles import CalendarDate
 from poweragent.analytics.services import Equipment, respond
 from poweragent.models.runtime import ModelError, models
 from poweragent.records.workout_entry import editable_set
-from poweragent.search import index, wording
+from poweragent.search import index, wording, meanings
 from poweragent.training.exercises import GENERIC, alias_key, display_name_key, exercise
 from poweragent.training.periods import Input, period_rows, permitted, require_row, rows
 
@@ -35,6 +35,8 @@ UNORDERED_DAYS = 14
 
 
 class SearchQuery(Equipment):
+    sources: list[Literal["training_notes", "conversations", "memories"]] = Field(
+        default_factory=lambda: ["training_notes"], min_length=1, max_length=3)
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     kinds: list[Kind] = Field(default_factory=list, max_length=6)
     exercise_id: list[UUID] = Field(default_factory=list, max_length=100)
@@ -133,6 +135,11 @@ def named_exercises(items, query, words):
 def conditions(account, data):
     """Turn explicit filters into SQL. Each one narrows the notes before any ranking."""
     clause, args = "", []
+    if "training_notes" in data.sources:
+        clause += " AND (n.kind NOT IN ('memories','conversations') OR n.kind=ANY(%s))"
+    else:
+        clause += " AND n.kind=ANY(%s)"
+    args.append(data.sources)
     if data.kinds:
         clause += " AND n.kind=ANY(%s)"
         args.append(data.kinds)
@@ -175,10 +182,13 @@ def eligible_notes(account, data, words, embedded):
     first, second = [*map(index.vector, embedded), None, None][:2]
     return rows(account, f"""
         WITH owned AS (SELECT * FROM search_notes WHERE user_id=%s)
-        SELECT n.*,p.starts,p.ends,p.similarity,
+        SELECT n.*,p.starts,p.ends,p.similarity,r.conversation_id,m.status AS memory_status,
             ARRAY(SELECT unnest(tsvector_to_array(to_tsvector('english',n.content)))
                   INTERSECT SELECT unnest(%s::text[])) AS matched
-        FROM owned n LEFT JOIN LATERAL (
+        FROM owned n
+        LEFT JOIN chat_requests r ON n.kind='conversations' AND (r.user_id,r.id)=(n.user_id,n.source_id)
+        LEFT JOIN memories m ON n.kind='memories' AND (m.user_id,m.id)=(n.user_id,n.source_id)
+        LEFT JOIN LATERAL (
             SELECT starts,ends,CASE WHEN vector_dims(embedding)=%s THEN greatest(
                 1-(embedding <=> %s::vector),1-(embedding <=> %s::vector)) END AS similarity
             FROM search_passages WHERE (user_id,note_id,field,digest,method)=(n.user_id,n.note_id,n.field,n.digest,%s)
@@ -212,7 +222,7 @@ def rank(notes, items, phrases, words, tired):
     for note in notes:
         note["share"] = sum(weight[term] for term in note["terms"]) / total if total else 0
         # A tiredness report answers “When did I feel worn out?” The word “feel” alone does not.
-        note["by_words"] = bool(patterns) or (TIRED in note["terms"] if tired else note["share"] >= WORDS_NEEDED)
+        note["by_words"] = note.get("meaning_match", False) or bool(patterns) or (TIRED in note["terms"] if tired else note["share"] >= WORDS_NEEDED)
         note["by_similarity"] = note["similarity"] is not None and note["similarity"] >= floor
     found = [note for note in notes if note["by_words"] or note["by_similarity"]]
     scores = defaultdict(float)
@@ -306,7 +316,9 @@ def present(note, items, words, stemmed, tired, sessions, sets, approximate, wor
     session = sessions.get(note["source_id"]) if note["kind"] == "workouts" else None
     return {
         "source": {"kind": note["kind"], "id": note["source_id"], "revision": note["revision"]},
-        "location": {"activity_id": note["activity_id"], "set_id": note["set_id"], "field": note["field"],
+        "conversation_id": note["conversation_id"], "status": note["memory_status"],
+        "interpretation": note.get("interpretation"),
+        "location": {"note_id": note["note_id"], "activity_id": note["activity_id"], "set_id": note["set_id"], "field": note["field"],
                      "start": left, "end": right},
         "date": note["first_on"], "end_date": note["last_on"] if note["kind"] in {"blocks", "phases"} else None,
         "approximate_date": approximate.get(note["source_id"], False),
@@ -314,7 +326,7 @@ def present(note, items, words, stemmed, tired, sessions, sets, approximate, wor
         # Meaning alone never shows that the lifter reported something.
         "wording": ("mixed" if len(denials) > 1 else "denied" if True in denials else "mentioned") if marks else "related",
         "matched_by": [name for name, used in (
-            ("exact_phrase", any(note["phrases"])), ("words", note["by_words"] and bool(set(words) & note["own"])),
+            ("personal_meaning", note.get("meaning_match")), ("exact_phrase", any(note["phrases"])), ("words", note["by_words"] and bool(set(words) & note["own"])),
             ("tiredness_wording", TIRED in note["own"]), ("exercise", note["by_words"] and bool(note["terms"] - note["own"])),
             ("meaning", note["by_similarity"])) if used],
         "exercise": identity(items[note["exercise_id"]]) if note["exercise_id"] else None,
@@ -344,6 +356,10 @@ def search(data: SearchQuery, account: Owner, expected: ExpectedAccount):
     phrases, remaining = wording.parse(data.query)
     tired = bool(wording.TIREDNESS.search(remaining))
     vectors = query_vectors([data.query, *([TIRED_QUESTION] if tired else [])])
+    if "memories" in data.sources:
+        from poweragent.chat.memory import refresh
+        permitted(account, expected, lock=True)
+        refresh(account)
     return read_notes(data, account, expected, vectors)
 
 
@@ -358,6 +374,7 @@ def read_notes(data, account, expected, vectors):
     words = lexemes(account, wording.TIREDNESS.sub(" ", remaining))
     items = library(account)
     notes = eligible_notes(account, data, words, embedded)
+    meanings.annotate(account, notes, wording.WORD.findall(remaining.casefold()))
     found = rank(notes, items, phrases, words, tired)
     page = found[data.offset:data.offset + data.limit]
     stemmed = stems(account, page)
@@ -375,7 +392,7 @@ def read_notes(data, account, expected, vectors):
                    "sources_matching_words": len({note["source_id"] for note in by_words}),
                    "notes_related_by_meaning_only": len(found) - len(by_words)},
         "exercises": named_exercises(items, data.query, lexemes(account, data.query)),
-        "coverage": coverage(notes, embedded, failure),
+        "coverage": {**coverage(notes, embedded, failure), "sources": data.sources},
     })
 
 
@@ -427,7 +444,10 @@ def recall(data: RecallQuery, account: Owner, expected: ExpectedAccount):
     performed = latest([row for row in sessions.values() if row["performed"]])
     setups = latest([row for row in sessions.values() if row["setup"]])
     recorded = {row["source"]["id"] for row in setups}
+    pins = rows(account, """SELECT id,revision,statement,discussed FROM memories
+        WHERE user_id=%s AND kind='pin' AND exercise_id=%s""", (data.exercise_id,))
     return respond({
+        "preferred": pins[0] if pins else None,
         "exercise": identity(library(account)[data.exercise_id]), "sessions": len(sessions),
         "last_performed": performed, "last_performed_order_unclear": len(performed) > 1,
         "last_setup": setups, "last_setup_order_unclear": len(setups) > 1,

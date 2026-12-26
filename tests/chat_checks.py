@@ -10,7 +10,7 @@ from search_checks import signup, machine, Embeddings, LIVE
 def submit(c, text="", fresh=False, **fields):
     turns = c.use("chat")
     last = turns[-1] if turns else {}
-    payload = dict(id=str(uuid4()), previous_id=last.get("id"), replace=fresh,
+    payload = dict(id=str(uuid4()), previous_id=None if fresh else last.get("id"),
                    conversation_id=str(uuid4()) if fresh or not last else last["conversation_id"],
                    text=text, **fields)
     initial = c.use("chat", payload)
@@ -136,8 +136,8 @@ def verify_chat(request, host, sql, foreign):
         source = dict(label="Synthetic session", details=[], source=dict(kind="workouts", id=attempts))
         result = ask(c, "Which attempts did I complete?", reference=source)
         assert all(value in str(result) for value in ("250 lb", "completed", "265 lb", "missed", "275 lb", "N/A"))
-        other.use("chat", dict(id=str(uuid4()), conversation_id=str(uuid4()), replace=True,
-                  previous_id=other.use("chat")[-1]["id"], text="Which attempts?", reference=source), 404)
+        other.use("chat", dict(id=str(uuid4()), conversation_id=str(uuid4()),
+                  text="Which attempts?", reference=source), 404)
         result = ask(c, "How was bench this past year with elbow wraps?",
                      reference=dict(label="Bench chart", query="analytics/strength?exercise_id=" + bench + "&first=2026-12-01"))
         assert "2026-12-01 to" not in str(result["scope"])

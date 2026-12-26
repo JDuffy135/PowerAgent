@@ -76,11 +76,28 @@ reject("UPDATE accounts SET user_id=%s WHERE user_id=%s", uuid4(), a,
 turn = """INSERT INTO chat_requests(user_id,conversation_id,id,anchor,question,selection,generation,status)
           VALUES (%s,gen_random_uuid(),gen_random_uuid(),current_date,'Synthetic','{}',gen_random_uuid(),'active')"""
 db.execute(turn, (a,))
-reject(turn, a)
+reject(turn.replace("gen_random_uuid()", "(SELECT conversation_id FROM chat_requests LIMIT 1)", 1), a)
 reject(turn, b, error=psycopg.errors.InsufficientPrivilege)
+request_id = one("SELECT id FROM chat_requests")
+memory_id = insert("memories", user_id=a, kind="decision", statement="Synthetic", origin="Lifter")
+db.execute("INSERT INTO memory_support VALUES (%s,%s,%s)",(a,memory_id,request_id))
+for column, key in (("request_id", request_id), ("memory_id", memory_id)):
+    passage_sql = f"""INSERT INTO search_passages(user_id,note_id,field,digest,method,starts,ends,embedding,{column})
+                      VALUES (%s,%s,'synthetic',gen_random_uuid(),'test',0,%s,'[1,0]',%s)"""
+    db.execute(passage_sql,(a,key,1,key))
+    reject(passage_sql,a,key,0,key)
+    reject(passage_sql,a,uuid4(),1,key)
+assert one("SELECT count(*) FROM search_passages") == 2
 scope(b)
+assert one("SELECT count(*) FROM memories") == one("SELECT count(*) FROM memory_support") == 0
+assert one("SELECT count(*) FROM search_passages") == 0
+reject("INSERT INTO memory_support VALUES (%s,%s,%s)",b,memory_id,request_id)
+reject(passage_sql,b,memory_id,1,memory_id)
 assert one("SELECT count(*) FROM chat_requests") == 0
 scope(a)
+db.execute("DELETE FROM memories")
+db.execute("DELETE FROM chat_requests")
+assert one("SELECT count(*) FROM search_passages") == 0
 block = insert("blocks", user_id=a, name="Open", starts_on=date)
 assert one("SELECT ends_on FROM blocks WHERE id=%s", block) is None
 reject("INSERT INTO blocks(user_id,name,starts_on) VALUES (%s,'future',current_date+1)", a)
