@@ -1,6 +1,6 @@
 # Workouts and sets
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Training records and their meaning · 4 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Training records and their meaning · 4 of 14
 
 This specification defines how to record a session as performed. Examples from `LiftingNotes2026.txt` illustrate the information to preserve across different logging styles. [Training analytics](../04-analysis-and-conversation/Training-Analytics.md) defines how these records contribute to metrics.
 

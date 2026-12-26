@@ -1,6 +1,6 @@
 # MVP scope
 
-[Table of contents](../../Table-of-Contents.md) · Product and user experience · 1 of 14
+[Table of contents](../Table-of-Contents.md) · Product and user experience · 1 of 14
 
 This document defines the first release and how to evaluate it. Update it when a decision changes what the release must deliver.
 

@@ -1,6 +1,6 @@
 # Search and memory
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Analysis and conversation · 11 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Analysis and conversation · 11 of 14
 
 “How did I set up the Arsenal low row last time?” calls for a dated exercise entry. “Did the accessory change we discussed help my bench?” calls for the earlier decision, evidence of what the lifter actually did, and a fresh comparison. Both answers should let the lifter inspect the evidence and correct a mistake where it originated.
 

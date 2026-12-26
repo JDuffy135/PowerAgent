@@ -1,6 +1,6 @@
 # Entry, import, and review
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Data entry and integrity · 7 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Data entry and integrity · 7 of 14
 
 An import stays separate from saved history until the lifter reviews the summary and chooses **Save import**. The lifter can save confirmed data and resolve outstanding questions later from **Upload → Unresolved items**. The examples use `LiftingNotes2026.txt` without requiring its format.
 

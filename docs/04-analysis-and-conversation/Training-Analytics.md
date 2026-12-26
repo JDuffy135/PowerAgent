@@ -1,6 +1,6 @@
 # Training analytics
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Analysis and conversation · 10 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Analysis and conversation · 10 of 14
 
 On Dec 7 the lifter benched 255 lb for one rep. On Dec 15 they completed 250 lb, missed 265 lb, and recorded `N/A` at 275 lb. Across those two sessions the best completed bench was **255 lb**. The latest completed single was **250 lb**. The heaviest confirmed attempt was **265 lb**. Each answer should open the set that supports it.
 

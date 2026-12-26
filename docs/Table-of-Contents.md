@@ -18,48 +18,48 @@ The MVP covers completed and ongoing training. Program planning stays in your ex
 
 ## Design documentation
 
-Start with [MVP scope](docs/01-product-and-user-experience/MVP-Scope.md) for the release criteria. Each numbered section links to its folder in [docs](docs/). Select a filename to open a specification. [Testing and evaluation](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md) maps each release criterion to a repeatable check.
+Start with [MVP scope](01-product-and-user-experience/MVP-Scope.md) for the release criteria. Each numbered section links to its folder in [docs](./). Select a filename to open a specification. [Testing and evaluation](05-running-and-validating-the-application/Testing-and-Evaluation.md) maps each release criterion to a repeatable check.
 
 These documents evolve with the application. When a design decision changes, update the affected specifications and this index together.
 
-### 1. [Product and user experience](docs/01-product-and-user-experience/)
+### 1. [Product and user experience](01-product-and-user-experience/)
 
 | Specification | Coverage |
 | --- | --- |
-| [MVP-Scope.md](docs/01-product-and-user-experience/MVP-Scope.md) | Core user questions, release criteria, optional features, and boundaries between describing results, investigating causes, and suggesting incremental changes. |
-| [User-Experience.md](docs/01-product-and-user-experience/User-Experience.md) | Signup, Upload, Trends, Profile, and full-screen Chat. How the side panel follows you across pages, how to correct a chart’s source data, and how the global unit preference affects charts and replies. |
+| [MVP-Scope.md](01-product-and-user-experience/MVP-Scope.md) | Core user questions, release criteria, optional features, and boundaries between describing results, investigating causes, and suggesting incremental changes. |
+| [User-Experience.md](01-product-and-user-experience/User-Experience.md) | Signup, Upload, Trends, Profile, and full-screen Chat. How the side panel follows you across pages, how to correct a chart’s source data, and how the global unit preference affects charts and replies. |
 
-### 2. [Training records and their meaning](docs/02-training-records-and-their-meaning/)
-
-| Specification | Coverage |
-| --- | --- |
-| [Exercise-Library.md](docs/02-training-records-and-their-meaning/Exercise-Library.md) | Small editable starter library, optional classification, personal aliases, separate histories for machines and grips, six exercise types, the three initial competition lifts, dated role changes, lift links, and editable assignments from 18 fixed muscle groups. |
-| [Workouts-and-Sets.md](docs/02-training-records-and-their-meaning/Workouts-and-Sets.md) | Session dates and time of day, exercise order, supersets and circuits, load conventions, set purpose, RPE, fractional reps, attempt outcomes, timed efforts, cardio, and extra sets found in notes. |
-| [Training-Blocks-and-Phases.md](docs/02-training-records-and-their-meaning/Training-Blocks-and-Phases.md) | Block goals and import confirmation, workout descriptions, optional program labels, merged and continued days, boundary changes, overlaps, and optional end dates for both blocks and independent phases. |
-| [Profile-and-Body-Tracking.md](docs/02-training-records-and-their-meaning/Profile-and-Body-Tracking.md) | Required and optional signup fields, sports and lifting experience, competition preferences, drug history, body proportions, weigh-ins, circumference tracking, and daily nutrition. |
-
-### 3. [Data entry and integrity](docs/03-data-entry-and-integrity/)
+### 2. [Training records and their meaning](02-training-records-and-their-meaning/)
 
 | Specification | Coverage |
 | --- | --- |
-| [Entry-Import-and-Review.md](docs/03-data-entry-and-integrity/Entry-Import-and-Review.md) | Model-free forms and type-specific text imports. Individual and grouped decisions, final save, unresolved items, incomplete records, approximate dates, repeat uploads, restart recovery, and source retention. |
-| [Data-Model-and-Units.md](docs/03-data-entry-and-integrity/Data-Model-and-Units.md) | Account ownership, record relationships, validation, resistance types, corrections, input units, display precision, and measurement methods and default ranges for sitting height, femur length, and wingspan with personal overrides. |
-| [Application-Services.md](docs/03-data-entry-and-integrity/Application-Services.md) | Shared validation and permissions, concurrent edits, workout changes, field restoration, permanent deletion, all-or-nothing import saves, and how corrections affect charts and Chat. |
+| [Exercise-Library.md](02-training-records-and-their-meaning/Exercise-Library.md) | Small editable starter library, optional classification, personal aliases, separate histories for machines and grips, six exercise types, the three initial competition lifts, dated role changes, lift links, and editable assignments from 18 fixed muscle groups. |
+| [Workouts-and-Sets.md](02-training-records-and-their-meaning/Workouts-and-Sets.md) | Session dates and time of day, exercise order, supersets and circuits, load conventions, set purpose, RPE, fractional reps, attempt outcomes, timed efforts, cardio, and extra sets found in notes. |
+| [Training-Blocks-and-Phases.md](02-training-records-and-their-meaning/Training-Blocks-and-Phases.md) | Block goals and import confirmation, workout descriptions, optional program labels, merged and continued days, boundary changes, overlaps, and optional end dates for both blocks and independent phases. |
+| [Profile-and-Body-Tracking.md](02-training-records-and-their-meaning/Profile-and-Body-Tracking.md) | Required and optional signup fields, sports and lifting experience, competition preferences, drug history, body proportions, weigh-ins, circumference tracking, and daily nutrition. |
 
-### 4. [Analysis and conversation](docs/04-analysis-and-conversation/)
-
-| Specification | Coverage |
-| --- | --- |
-| [Training-Analytics.md](docs/04-analysis-and-conversation/Training-Analytics.md) | Overall and equipment-filtered records, rep bests, RPE-adjusted strength estimates, muscle volume, training frequency, annual progress, block and phase comparisons, and limits on causal claims. |
-| [Search-and-Memory.md](docs/04-analysis-and-conversation/Search-and-Memory.md) | Search inside Chat, personal expressions, pinned setups, persistent conversations, and relevant profile context. How the lifter saves, revisits, corrects, or forgets conclusions and deletes conversations. |
-| [Assistant-Workflows.md](docs/04-analysis-and-conversation/Assistant-Workflows.md) | Automatic routing between operator and analyst, LangGraph import and Chat workflows, model data sharing, date and block defaults, follow-ups, expandable evidence, and interrupted requests. |
-
-### 5. [Running and validating the application](docs/05-running-and-validating-the-application/)
+### 3. [Data entry and integrity](03-data-entry-and-integrity/)
 
 | Specification | Coverage |
 | --- | --- |
-| [Deployment-and-Privacy.md](docs/05-running-and-validating-the-application/Deployment-and-Privacy.md) | On-demand Ubuntu hosting, Mac access over the home network, invitation-only registration, database location, model setup and status, account notices, personal data boundaries, and restart behavior. |
-| [Testing-and-Evaluation.md](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md) | All 22 MVP release checks, five-run model evaluations, reference log counts and examples, independent calculations, search quality, Chat evidence, account isolation, and local restart testing. |
+| [Entry-Import-and-Review.md](03-data-entry-and-integrity/Entry-Import-and-Review.md) | Model-free forms and type-specific text imports. Individual and grouped decisions, final save, unresolved items, incomplete records, approximate dates, repeat uploads, restart recovery, and source retention. |
+| [Data-Model-and-Units.md](03-data-entry-and-integrity/Data-Model-and-Units.md) | Account ownership, record relationships, validation, resistance types, corrections, input units, display precision, and measurement methods and default ranges for sitting height, femur length, and wingspan with personal overrides. |
+| [Application-Services.md](03-data-entry-and-integrity/Application-Services.md) | Shared validation and permissions, concurrent edits, workout changes, field restoration, permanent deletion, all-or-nothing import saves, and how corrections affect charts and Chat. |
+
+### 4. [Analysis and conversation](04-analysis-and-conversation/)
+
+| Specification | Coverage |
+| --- | --- |
+| [Training-Analytics.md](04-analysis-and-conversation/Training-Analytics.md) | Overall and equipment-filtered records, rep bests, RPE-adjusted strength estimates, muscle volume, training frequency, annual progress, block and phase comparisons, and limits on causal claims. |
+| [Search-and-Memory.md](04-analysis-and-conversation/Search-and-Memory.md) | Search inside Chat, personal expressions, pinned setups, persistent conversations, and relevant profile context. How the lifter saves, revisits, corrects, or forgets conclusions and deletes conversations. |
+| [Assistant-Workflows.md](04-analysis-and-conversation/Assistant-Workflows.md) | Automatic routing between operator and analyst, LangGraph import and Chat workflows, model data sharing, date and block defaults, follow-ups, expandable evidence, and interrupted requests. |
+
+### 5. [Running and validating the application](05-running-and-validating-the-application/)
+
+| Specification | Coverage |
+| --- | --- |
+| [Deployment-and-Privacy.md](05-running-and-validating-the-application/Deployment-and-Privacy.md) | On-demand Ubuntu hosting, Mac access over the home network, invitation-only registration, database location, model setup and status, account notices, personal data boundaries, and restart behavior. |
+| [Testing-and-Evaluation.md](05-running-and-validating-the-application/Testing-and-Evaluation.md) | All 22 MVP release checks, five-run model evaluations, reference log counts and examples, independent calculations, search quality, Chat evidence, account isolation, and local restart testing. |
 
 ## Scope decisions to carry forward
 

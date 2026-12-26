@@ -1,6 +1,6 @@
 # Deployment and privacy
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Running and validating the application · 13 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Running and validating the application · 13 of 14
 
 The owner starts PowerAgent on the Ubuntu PC when needed and shuts it down between sessions. While it is running, the lifter can open it on the Mac over the home network, upload a year of notes, pause review, and pick up on either computer after the next start. Independent accounts share the installation and its model configuration while keeping separate histories.
 

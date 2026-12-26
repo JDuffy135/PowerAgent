@@ -1,6 +1,6 @@
 # Application services
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Data entry and integrity · 9 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Data entry and integrity · 9 of 14
 
 When a lifter corrects a weigh-in from 2,000 lb to 200 lb in Trends, Profile and the next Chat answer should agree with the chart. All three read the same dated weigh-in. The source editor still shows the original entry and how it changed.
 

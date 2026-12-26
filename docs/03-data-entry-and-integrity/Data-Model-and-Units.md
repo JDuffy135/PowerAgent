@@ -1,6 +1,6 @@
 # Data model and units
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Data entry and integrity · 8 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Data entry and integrity · 8 of 14
 
 This document describes what the local SQL database must preserve. It leaves physical tables, indexes, and service interfaces to technical design.
 

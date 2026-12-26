@@ -1,6 +1,6 @@
 # User experience
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](MVP-Scope.md) · Product and user experience · 2 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](MVP-Scope.md) · Product and user experience · 2 of 14
 
 The lifter should be able to move from a question to a chart, inspect the original session, correct a mistake, and return to the same conversation without losing their place. This specification describes those interactions in the browser. The [MVP scope](MVP-Scope.md) defines the release requirements.
 

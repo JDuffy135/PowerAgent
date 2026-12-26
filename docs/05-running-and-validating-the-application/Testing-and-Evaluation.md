@@ -1,6 +1,6 @@
 # Testing and evaluation
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Running and validating the application · 14 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Running and validating the application · 14 of 14
 
 Use this plan to decide whether the local application meets the [22 MVP acceptance criteria](../01-product-and-user-experience/MVP-Scope.md#8-release-acceptance-criteria). The checks below describe expected behavior. Record actual results separately for the build and model configuration under test.
 

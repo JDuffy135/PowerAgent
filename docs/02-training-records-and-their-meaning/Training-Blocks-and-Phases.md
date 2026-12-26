@@ -1,6 +1,6 @@
 # Training blocks and phases
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Training records and their meaning · 5 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Training records and their meaning · 5 of 14
 
 Block membership, program position, and calendar dates answer different questions. A bike ride can belong to a block without being a numbered program day. An explicitly unprogrammed workout can fall inside the same dates and remain outside the block. The examples use `LiftingNotes2026.txt`.
 

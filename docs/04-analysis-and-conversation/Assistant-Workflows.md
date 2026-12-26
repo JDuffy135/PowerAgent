@@ -1,6 +1,6 @@
 # Assistant workflows
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Analysis and conversation · 12 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Analysis and conversation · 12 of 14
 
 “What was my last bench single?” needs a lookup. “Why has my bench stalled?” needs a comparison that could disprove the premise. “What could I try next?” invites suggestions. The assistant should recognize which question the lifter asked, use the relevant history, and stop once it has answered that question.
 

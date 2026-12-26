@@ -2,7 +2,7 @@
 
 ## Start each session
 
-1. Read [STATUS.md](STATUS.md), especially the current state, assigned phase, and latest handoff. Use [Table-of-Contents.md](Table-of-Contents.md) to find the relevant specifications in the five numbered [docs](docs/) folders.
+1. Read [docs/STATUS.md](docs/STATUS.md), especially the current state, assigned phase, and latest handoff. Use [docs/Table-of-Contents.md](docs/Table-of-Contents.md) to find the relevant specifications in the five numbered [docs](docs/) folders.
 2. Read [MVP scope](docs/01-product-and-user-experience/MVP-Scope.md), the phase references, and the applicable [evaluation checks](docs/05-running-and-validating-the-application/Testing-and-Evaluation.md). The specifications define behavior. STATUS tracks progress and evidence.
 3. Inspect the existing implementation, tests, and local changes. Verify prerequisites against the workspace. Preserve the owner's work and correct stale progress notes when the evidence warrants it.
 4. Work on the phase or task the owner requested. A queued phase is a suggestion for the next session. Wait for an explicit implementation request before starting it. If a material requirement is unclear, explain the trade-off and ask before committing to that behavior.
@@ -17,5 +17,5 @@
 ## End each implementation session
 
 1. Run the phase checks and relevant regression tests. Report actual commands, results, and any skipped checks with reasons. Leave incomplete or unverified work open.
-2. Update [STATUS.md](STATUS.md) even when the phase remains unfinished. Synchronize the current state, roadmap, decisions, known issues, and verified commands. Replace the handoff with the changed files, evidence, remaining work, and first action for the next session.
+2. Update [docs/STATUS.md](docs/STATUS.md) even when the phase remains unfinished. Synchronize the current state, roadmap, decisions, known issues, and verified commands. Replace the handoff with the changed files, evidence, remaining work, and first action for the next session.
 3. Summarize the outcome for the owner. Stop at the assigned phase boundary unless the owner has explicitly requested further phases.

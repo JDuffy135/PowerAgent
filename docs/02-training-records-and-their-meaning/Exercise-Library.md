@@ -1,6 +1,6 @@
 # Exercise library
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Training records and their meaning · 3 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Training records and their meaning · 3 of 14
 
 The library answers two questions independently. What movement did the lifter perform? What purpose did it serve at that point in their training?
 

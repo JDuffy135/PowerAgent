@@ -1,6 +1,6 @@
 # Profile and body tracking
 
-[Table of contents](../../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Training records and their meaning · 6 of 14
+[Table of contents](../Table-of-Contents.md) · [MVP scope](../01-product-and-user-experience/MVP-Scope.md) · Training records and their meaning · 6 of 14
 
 Profile describes the lifter. Bodyweight, circumference, and nutrition each have a dated history. Profile reads the latest weigh-in from that history so a correction only needs to happen once. Examples below use `LiftingNotes2026.txt` and illustrative nutrition data.
 
