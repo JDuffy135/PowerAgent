@@ -1,6 +1,6 @@
 # PowerAgent development
 
-The development stack supports manual entry, local models, text previews, account-scoped import review and saving, analytics services, and local search over training notes. Use synthetic data for development checks.
+The development stack supports manual entry, local models, text previews, account-scoped import review and saving, Trends, Chat and local search over training notes. Use synthetic data for development checks.
 
 ## Quick check
 
@@ -14,6 +14,8 @@ scripts/test-db
 ```
 
 The smoke test creates a random Compose project, loopback port, credentials and volumes. It checks the frontend bundle, API, accounts, manual workflows during a model outage, provider notices, the internal worker and PostgreSQL. It recreates the containers and checks the same database cluster, uploaded probe and certificate authority. It removes its own containers, project images and volumes on exit. Run `POWERAGENT_CHECK_MODELS=1 scripts/smoke` to also download disposable small models and exercise both chat roles and embeddings on networks without internet egress.
+
+The Chat portion of smoke uses controlled replies by default. For five independent local trials per scenario, run `POWERAGENT_CHECK_MODELS=1 POWERAGENT_TEST_CHAT_MODEL=qwen3:4b scripts/smoke` with enough memory for Ollama, the embedding model and the stack. The synthetic cases and scoring checks are in [chat_checks.py](tests/chat_checks.py). Run `PYTHONPATH=backend python3 tests/chat_date_checks.py` for fixed calendar and block examples.
 
 The database suite uses a second independent project. It tests upgrades, a real isolated restore, failure and rollback paths, ownership, revisions and quantity precision. Expected refusals include a deliberately conflicting table and a changed migration checksum.
 
@@ -32,8 +34,9 @@ Run `npm ci && npm test` in [frontend](frontend/) with Node 22 to build and test
 | `models` | Model providers and account notices |
 | `analytics` | Training calculations and the services behind Trends |
 | `search` | Keyword and meaning search, setup recall and the background index |
+| `chat` | Conversation checkpoints, selection, verified evidence and the operator/analyst graph |
 | [backend/migrations](backend/migrations/) | Append-only SQL files |
-| [frontend/src](frontend/src/) | `main.tsx` starts the app and `shell.tsx` holds navigation. The `account`, `training`, `records`, `imports` and `trends` folders hold the screens. |
+| [frontend/src](frontend/src/) | `main.tsx` starts the app and `shell.tsx` holds navigation. The `account`, `training`, `records`, `imports`, `trends` and `chat` folders hold the screens. |
 | [frontend/public](frontend/public/) | The HTML page and styles |
 | [frontend/tests](frontend/tests/) | Browser component tests |
 | [tests](tests/) | Python checks used by the scripts |
@@ -120,6 +123,12 @@ The [shell](frontend/src/shell.tsx) opens Upload on the transition from incomple
 
 **Open chat panel** keeps the current page. **Chat** opens the full-screen view. **Return to panel** brings back the previous page. Escape dismisses the account menu, moves full-screen Chat to the panel or closes the panel. Separate unsent drafts stay in this tab during navigation. Reloading, signing out or session expiry clears them.
 
+**Send question** submits the text and any explicit Trends selection. Both Chat views use the same request. The application keeps the active conversation across restarts. Sending the first question in a different draft asks for confirmation before replacing the saved exchange. An archive of earlier conversations and saved memories are outside Phase 17.
+
+**Show evidence** lists the supporting calculations, filters, exclusions and records. Select a date to inspect or correct the source, then **Return to Chat**. Chat itself has no training or import write tools. It reads only saved history. A paused review remains in Upload.
+
+The browser checks the original request on reconnect. **Retry** starts another generation after interruption or a model failure. **Run again** rechecks current evidence for the original question if something changed while it was being answered. Neither action runs automatically. If a model is offline, the app can still answer supported lookups and show verified calculations. Check **Model status** for the configured routes.
+
 Use `npm test` in [frontend](frontend/) to exercise navigation with controlled accounts and [scripts/smoke](scripts/smoke) to verify real setup, transaction rollback, concurrent retries and account-specific records on disposable storage.
 
 ### Exercise library
@@ -190,7 +199,7 @@ Run `PYTHONPATH=backend python3 tests/training_math_checks.py` for the calculati
 
 ### Search services
 
-Signed-in POST requests search saved training notes without calling a chat model. The search text travels in the request body, not the URL. There is no search screen yet. Phase 17 adds it to Chat.
+Signed-in POST requests search saved training notes without calling a chat model. The search text travels in the request body, not the URL. Open **Search** in Chat. Use **From**, **Through** and **Exercise** to narrow a long history before ranking. Open a result to see the source. **Return to Chat** restores the search, and **Back to conversation** restores the draft. A possible denial is a wording cue. Read the excerpt before interpreting it. A related passage alone cannot establish what the lifter felt. Reduced meaning coverage can hide relevant results.
 
 | Path | Returns |
 | --- | --- |

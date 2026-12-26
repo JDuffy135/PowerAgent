@@ -495,7 +495,8 @@ function Compare({ index, request, signal, open, version }: {
   </>;
 }
 
-export function TrainingPeriods({ username, active, view, setView, refresh, dirty, workoutToEdit, openedWorkout }: {
+export function TrainingPeriods({ username, active, view, setView, refresh, dirty, workoutToEdit, openedWorkout, periodToEdit, openedPeriod }: {
+  periodToEdit?: string; openedPeriod: () => void;
   username: string; active: boolean; view: PeriodView; setView: (view: PeriodView) => void;
   refresh: () => void; dirty: (value: boolean) => void;
   workoutToEdit?: string; openedWorkout: () => void;
@@ -531,10 +532,19 @@ export function TrainingPeriods({ username, active, view, setView, refresh, dirt
     if (!active || !signal) return;
     let stale = false;
     request<Index>("", signal).then(result => {
-      if (!stale && !signal.aborted) { setIndex(result); setError(""); }
+      if (!stale && !signal.aborted) {
+        setIndex(result);
+        setError("");
+        if (periodToEdit && (view === "blocks" || view === "phases")) {
+          const period = result[view].find(x => x.id === periodToEdit);
+          if (period) { mark(false); setEditor({ kind: view, period }); }
+          else setError("This period is unavailable.");
+          openedPeriod();
+        }
+      }
     }).catch(error => { if (!stale && !signal.aborted) setError(errorMessage(error)); });
     return () => { stale = true; };
-  }, [active, version, signal]);
+  }, [active, version, signal, periodToEdit]);
 
   function canReplace() {
     return !unsaved.current || window.confirm("Discard your unsaved training period changes?");

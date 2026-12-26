@@ -73,6 +73,14 @@ date = "2025-01-01"
 reject("UPDATE schema_migrations SET checksum='bad'", error=psycopg.errors.InsufficientPrivilege)
 reject("UPDATE accounts SET user_id=%s WHERE user_id=%s", uuid4(), a,
        error=psycopg.errors.InsufficientPrivilege)
+turn = """INSERT INTO chat_requests(user_id,conversation_id,id,anchor,question,selection,generation,status)
+          VALUES (%s,gen_random_uuid(),gen_random_uuid(),current_date,'Synthetic','{}',gen_random_uuid(),'active')"""
+db.execute(turn, (a,))
+reject(turn, a)
+reject(turn, b, error=psycopg.errors.InsufficientPrivilege)
+scope(b)
+assert one("SELECT count(*) FROM chat_requests") == 0
+scope(a)
 block = insert("blocks", user_id=a, name="Open", starts_on=date)
 assert one("SELECT ends_on FROM blocks WHERE id=%s", block) is None
 reject("INSERT INTO blocks(user_id,name,starts_on) VALUES (%s,'future',current_date+1)", a)

@@ -1,3 +1,5 @@
+import { Chat, written, type Draft } from "./chat/chat";
+import type { Target } from "./chat/search";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Profile } from "./account/profile";
@@ -55,55 +57,6 @@ function Upload({ username, refresh, kind, select, openLibrary, manageBlocks, st
   </>;
 }
 
-type Draft = { text: string; reference?: Reference };
-const written = (draft: Draft) => Boolean(draft.text || draft.reference);
-
-function Chat({ full, toggleFull, close, drafts, setDrafts, active, setActive, openSource }: {
-  full: boolean; toggleFull: () => void; close: () => void; active: number; setActive: (active: number) => void;
-  drafts: Draft[]; setDrafts: (drafts: Draft[]) => void; openSource: (link: SourceLink) => void;
-}) {
-  const dirty = drafts.some(written);
-  useEffect(() => {
-    if (!dirty) return;
-    function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-  const { text, reference } = drafts[active];
-  const question = useRef<HTMLTextAreaElement>(null);
-  const change = (next: Partial<Draft>) => setDrafts(drafts.map((draft, index) => index === active ? { ...draft, ...next } : draft));
-
-  return <>
-    <div className="chat-actions">
-      <button onClick={toggleFull}>{full ? "Return to panel" : "Expand to full screen"}</button>
-      {!full && <button onClick={close}>Close panel</button>}
-    </div>
-    <label>Conversation
-      <select value={active} onChange={e => setActive(Number(e.target.value))}>
-        {drafts.map((_, i) => <option key={i} value={i}>Conversation {i + 1}</option>)}
-      </select>
-    </label>
-    <button onClick={() => { setActive(drafts.length); setDrafts([...drafts, { text: "" }]); }}>
-      New conversation
-    </button>
-    {reference && <section className="profile-group" aria-label="Attached reference">
-      <strong>Asking about · {reference.label}</strong>
-      {reference.details.length > 0 && <ul>{reference.details.map((item, index) => <li key={index}>{item}</li>)}</ul>}
-      <div className="choices">
-        {reference.source && <button type="button" onClick={() => openSource(reference.source!)}>Open source</button>}
-        <button type="button" onClick={() => { change({ reference: undefined }); question.current?.focus(); }}>Remove reference</button>
-      </div>
-    </section>}
-    <label>Draft question
-      <textarea ref={question} rows={6} value={text} aria-describedby="draft-info" onChange={e => change({ text: e.target.value })} />
-    </label>
-    <p id="draft-info">Drafts stay in this tab until you reload or sign out. Sending questions is not available yet.</p>
-  </>;
-}
-
 export function Shell({ account, signOut, refresh }: {
   account: Account; refresh: () => void; signOut: (event: FormEvent<HTMLFormElement>) => void;
 }) {
@@ -157,6 +110,8 @@ export function Shell({ account, signOut, refresh }: {
   const [upload, setUpload] = useState<Kind>("workouts");
   const [chat, setChat] = useState<"closed" | "panel" | "full">("closed");
   const [drafts, setDrafts] = useState<Draft[]>([{ text: "" }]);
+  const [chatReturn, setChatReturn] = useState<"panel" | "full">();
+  const [periodToEdit, setPeriodToEdit] = useState<string>();
   const [conversation, setConversation] = useState(0);
   const [menu, setMenu] = useState(false);
   const avatar = useRef<HTMLButtonElement>(null);
@@ -222,11 +177,24 @@ export function Shell({ account, signOut, refresh }: {
     panel(true);
   }
 
+  function fromChat(link: Target) {
+    const back = full ? "full" : "panel";
+    if (link.kind === "blocks" || link.kind === "phases") {
+      if (periodDirty.current && !window.confirm("Discard your unsaved training period changes?")) return;
+      periodDirty.current = false;
+      setPeriodToEdit(link.id);
+      openPeriods(link.kind);
+    } else if (!openSource(link as SourceLink)) return;
+    setChatReturn(back);
+    setChat("closed");
+  }
+
   function openSource(link: SourceLink) {
     if (sourceDirty.current && !window.confirm("Discard your source edit?")) return;
     sourceDirty.current = false;
     setSourceLink(link);
     go("Trends");
+    return true;
   }
 
   useEffect(() => {
@@ -300,6 +268,11 @@ export function Shell({ account, signOut, refresh }: {
           <h1 tabIndex={-1} ref={heading}>{page}</h1>
           <button ref={opener} aria-expanded={chat === "panel"} aria-controls="chat"
             onClick={() => panel(chat !== "panel")}>{chat === "panel" ? "Hide chat panel" : "Open chat panel"}</button>
+          {chatReturn && <button onClick={() => {
+            setChat(chatReturn);
+            setChatReturn(undefined);
+            focusAfterNavigation.current = chatHeading;
+          }}>Return to Chat</button>}
           {returnToSource && (page === "Training periods" || page === "Exercise library") &&
             <button onClick={() => { setReturnToSource(false); go("Trends"); }}>Return to source editor</button>}
           {returnToWorkout && (page === "Training periods" || page === "Exercise library") &&
@@ -351,13 +324,14 @@ export function Shell({ account, signOut, refresh }: {
         <div hidden={page !== "Training periods"}>
           {visitedPeriods && <TrainingPeriods username={account.username} active={page === "Training periods"}
             view={periodView} setView={setPeriodView} refresh={refresh} dirty={value => { periodDirty.current = value; }}
+            periodToEdit={periodToEdit} openedPeriod={() => setPeriodToEdit(undefined)}
             workoutToEdit={workoutToEdit} openedWorkout={() => setWorkoutToEdit(undefined)} />}
         </div>
       </main>
       <section role={full ? "main" : "complementary"} id="chat" aria-label="Chat"
         hidden={chat === "closed"} className="surface">
         <h1 ref={chatHeading} tabIndex={-1}>Chat</h1>
-        <Chat drafts={drafts} setDrafts={setDrafts} active={conversation} setActive={setConversation} openSource={openSource} full={full} toggleFull={() => full ? panel(true) : go("Chat")} close={() => panel(false)} />
+        <Chat visible={chat !== "closed"} username={account.username} drafts={drafts} setDrafts={setDrafts} active={conversation} setActive={setConversation} openSource={fromChat} full={full} toggleFull={() => full ? panel(true) : go("Chat")} close={() => panel(false)} />
       </section>
     </div>
   </div>;

@@ -77,7 +77,7 @@ export type Body = { today: string; period: Period; withheld_imports: Record<str
 };
 export type Comparison = { changes: { earlier: number; later: number; measures: { measure: string; exercise_id?: string; convention?: string; side?: string | null;
   earlier: Quantity | Plain | null; later: Quantity | Plain | null; change: { difference: Quantity | Plain; percent: Plain | null } | null }[] }[] };
-export type Options = { today: string; exercises: { id: string; name: string; sets: number; type: string | null }[];
+export type Options = { today: string; exercises: { id: string; name: string; sets: number; type: string | null; grip?: string; machine?: string; distinguishing_label?: string }[];
   blocks: NamedPeriod[]; phases: NamedPeriod[] };
 export type NamedPeriod = { id: string; name: string; starts_on: string; ends_on: string | null; status: string };
 type Nutrient = "kcal" | "protein_g" | "carbohydrate_g" | "fat_g";

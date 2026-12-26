@@ -183,7 +183,7 @@ class ModelRuntime:
         with ThreadPoolExecutor(max_workers=len(self.choices)) as pool:
             return dict(zip(self.choices, pool.map(self._status, self.choices)))
 
-    def chat(self, account, role, messages):
+    def chat(self, account, role, messages, *, schema=None):
         if role not in CHAT_ROLES:
             raise ValueError("Expected operator or analyst")
         choice = self.choices[role]
@@ -192,6 +192,8 @@ class ModelRuntime:
             body = {"model": choice.model, "messages": messages, "stream": False}
             if choice.provider == "ollama":
                 address = self._local_model(choice, "completion")
+                if schema:
+                    body.update(format=schema, think=False, options={"temperature": 0, "num_predict": 256})
                 result = request_json(HTTPConnection(*address, timeout=self.timeout), "/api/chat", body)
                 message = result.get("message")
                 if result.get("done") is not True:
@@ -200,6 +202,9 @@ class ModelRuntime:
                 state = hosted_state(account.db, account.user_id, self.disclosure())
                 if state is not None:
                     raise ModelError(state)
+                if schema:
+                    body["response_format"] = {"type": "json_schema", "json_schema": {
+                        "name": role, "strict": True, "schema": schema}}
                 result = self._openai("/v1/chat/completions", {**body, "store": False}, self.timeout)
                 choices = result.get("choices")
                 message = choices[0].get("message") if (isinstance(choices, list) and choices

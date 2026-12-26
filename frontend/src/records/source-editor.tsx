@@ -5,7 +5,7 @@ import type { Browser, Reference } from "../trends/trends";
 import { fieldKey, fieldName, fieldsOf, same, showValue, ValueChanges, type Source, type Value, type Values } from "./source-values";
 
 export type SourceKind = "workouts" | "bodyweight" | "measurements" | "nutrition";
-export type SourceLink = { kind: SourceKind; id: string };
+export type SourceLink = { kind: SourceKind; id: string; set_id?: string; activity_id?: string; revision?: number };
 export function sourceHref(link: SourceLink) { return `#source/${link.kind}/${link.id}`; }
 
 export function sourceFromHash(): SourceLink | undefined {
@@ -81,6 +81,22 @@ function SourceFields({ kind, values, change }: { kind: SourceKind; values: Valu
       <div className="profile-row">{["supplied_kcal", "protein_g", "carbohydrate_g", "fat_g"].map(field => text(field, "number"))}</div>
     </>}
     <label>Notes<textarea value={String(values.notes ?? "")} onChange={event => change("notes", event.target.value || null)} /></label>
+  </>;
+}
+
+function CitedResult({ link, source }: { link: SourceLink; source: Source }) {
+  const id = link.set_id || link.activity_id;
+  const fields = id ? fieldsOf(source.values, source.activities).filter(f =>
+    f.member === id && f.value != null && f.field !== "exercise_id") : [];
+  return <>
+    {link.revision && link.revision !== source.revision &&
+      <p role="status">This source changed after it was cited. Current values appear below.</p>}
+    {id && <aside className="profile-group" aria-label="Cited result">
+      <strong>{link.set_id ? "Cited set" : "Cited exercise"}</strong>
+      {fields.length ? <dl className="source-values">{fields.map(field =>
+        <div key={fieldKey(field)}><dt>{field.label}</dt><dd>{showValue(field.value)}</dd></div>)}</dl> :
+        <p>This part of the workout is unavailable.</p>}
+    </aside>}
   </>;
 }
 
@@ -225,6 +241,7 @@ function Editor({ link, source, signal, complete, back, backLabel, context, ...p
     <button type="button" onClick={back}>{backLabel}</button>
     <h2 ref={heading} tabIndex={-1}>{names[link.kind]} · {String(base.values.logged_on)}</h2>
     {context && <p>Opened from · {context}</p>}
+    <CitedResult link={link} source={base} />
     {link.kind === "workouts" ? <SavedWorkout id={link.id} username={props.username} /> :
       <Snapshot values={base.values} />}
     {base.estimated_kcal !== null && <p>{base.estimated_kcal} kcal · Estimated</p>}
@@ -240,7 +257,7 @@ function Editor({ link, source, signal, complete, back, backLabel, context, ...p
       <div className="choices">
         <button type="button" onClick={() => reset("edit")}>Edit</button>
         <button type="button" onClick={() => reset("delete")}>Delete permanently</button>
-        <button type="button" onClick={() => props.ask({ source: link, details: context ? [context] : [],
+        <button type="button" onClick={() => props.ask({ source: { kind: link.kind, id: link.id }, details: context ? [context] : [],
           label: [names[link.kind], base.values.logged_on, base.values.description || base.values.site ||
             (base.values.weight && showValue(base.values.weight))].filter(Boolean).join(" · ") })}>Ask about this</button>
       </div>

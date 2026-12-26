@@ -21,7 +21,7 @@ const cleared = { block: "", phase: "", exercise: "", site: "", purpose: "", rpe
 type Filters = typeof cleared;
 type Choice = { period: string; first: string; last: string };
 /** What the lifter asked about. Chat keeps it on the draft until they remove it. */
-export type Reference = { label: string; details: string[]; source?: SourceLink; query?: string };
+export type Reference = { label: string; details: string[]; source?: SourceLink; query?: string; kind?: SourceKind; site?: string; measure?: string };
 export type Dates = { range: string; first: string; last: string };
 export type Browser = {
   kind: SourceKind; dates: Dates; listed: boolean; interval?: { first: string; last: string }; context?: string;
@@ -350,7 +350,7 @@ export function Trends({ username, active, records, openUpload, openPeriods, tar
   }
 
   function askChart() {
-    ask({ label: `${title} chart`, details: [...views.flatMap(view => [...new Set(view.charts.map(chart => `Units: ${chart.unit}`))]).filter((item, index, all) => all.indexOf(item) === index),
+    ask({ kind, measure, site: site || undefined, label: `${title} chart`, details: [...views.flatMap(view => [...new Set(view.charts.map(chart => `Units: ${chart.unit}`))]).filter((item, index, all) => all.indexOf(item) === index),
       ...views.map(view => `Dates: ${periodText(view.period)}`), `Filters: ${activeFilters.join(" · ") || "none"}`], query: changes || paths.join(" ") });
   }
 

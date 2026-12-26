@@ -17,6 +17,7 @@ from poweragent.imports.preview import router as import_router
 from poweragent.imports.review import router as review_router
 from poweragent.analytics.services import router as analytics_router
 from poweragent.search.services import router as search_router
+from poweragent.chat.services import router as chat_router
 from poweragent.models.notices import publish
 from poweragent.models.runtime import models
 from poweragent.core.readiness import connect, ready
@@ -48,6 +49,7 @@ app.include_router(import_router)
 app.include_router(review_router)
 app.include_router(analytics_router)
 app.include_router(search_router)
+app.include_router(chat_router)
 
 
 @app.middleware("http")

@@ -152,8 +152,15 @@ if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
 grep -F "requires --verified-copy" "$tmp/output"
 [[ $(sql "SELECT count(*) FROM schema_migrations") == 11 ]]
 dump
+scripts/migrate --to 12 "${verify[@]}"
+"${api[@]}" python -c 'from poweragent.core.readiness import ready; assert not ready()'
+if scripts/migrate > "$tmp/output" 2>&1; then exit 1; fi
+grep -F "requires --verified-copy" "$tmp/output"
+dump
 scripts/migrate "${verify[@]}"
 [[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '012%'") == 11 ]]
+[[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '013%'") == 12 ]]
+[[ $(sql "SELECT count(*) FROM chat_requests") == 0 ]]
 [[ $(sql "SELECT string_agg(kind || ':' || field, ',' ORDER BY kind,field) FROM search_notes") == blocks:goal,blocks:name,workouts:description,workouts:notes ]]
 [[ $(sql "SELECT count(*) FROM search_passages") == 0 ]]
 [[ $(sql "SELECT verified_source_version FROM schema_migrations WHERE name LIKE '011%'") == 10 ]]

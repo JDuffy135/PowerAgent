@@ -539,7 +539,7 @@ def options(account: Owner, expected: ExpectedAccount):
     """Choices for the Trends filters, with how much accepted work each exercise has."""
     today = permitted(account, expected)
     exercises = rows(account, """
-        SELECT e.id,e.name,e.starter_key,count(s.id) AS sets,(
+        SELECT e.id,e.name,e.starter_key,e.grip,e.machine,e.distinguishing_label,count(s.id) AS sets,(
             SELECT value #>> '{}' FROM exercise_settings t WHERE (t.user_id,t.exercise_id)=(e.user_id,e.id)
             AND setting='type' AND effective_on<=current_date ORDER BY t.effective_on DESC LIMIT 1) AS type
         FROM exercises e LEFT JOIN activities a ON (a.user_id,a.exercise_id)=(e.user_id,e.id)

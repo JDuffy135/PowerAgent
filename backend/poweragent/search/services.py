@@ -343,7 +343,15 @@ def search(data: SearchQuery, account: Owner, expected: ExpectedAccount):
     permitted(account, expected)
     phrases, remaining = wording.parse(data.query)
     tired = bool(wording.TIREDNESS.search(remaining))
-    embedded, failure = query_vectors([data.query, *([TIRED_QUESTION] if tired else [])])
+    vectors = query_vectors([data.query, *([TIRED_QUESTION] if tired else [])])
+    return read_notes(data, account, expected, vectors)
+
+
+def read_notes(data, account, expected, vectors):
+    """Reuse the same query embedding when rechecking sources before a Chat reply."""
+    phrases, remaining = wording.parse(data.query)
+    tired = bool(wording.TIREDNESS.search(remaining))
+    embedded, failure = vectors
     # Hold the account lock so the notes and their surrounding records agree.
     permitted(account, expected, lock=True)
     # Every tiredness wording counts as the same term, so “fatigue” finds “tired”.

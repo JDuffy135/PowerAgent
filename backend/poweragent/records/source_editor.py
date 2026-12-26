@@ -454,6 +454,11 @@ def prune_weigh_in_order(account, key):
 
 def delete_source(account, kind, key, original, sources):
     db, owner = account.db, account.user_id
+    # Retire dependent replies atomically. A future follow-up uses only the scope.
+    db.execute("""
+        UPDATE chat_requests SET reply=NULL,status='outdated'
+        WHERE user_id=%s AND %s=ANY(dependencies)
+    """, (owner, key))
     comparable = [{"excerpt": item["excerpt"], "original_date": item["original_date"]} for item in sources]
     comparable.append(without_ids(original))
     db.execute(f"""

@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 export PRIVATE_DIR="$tmp/private"
 export COMPOSE_PROJECT_NAME="pa-smoke-$(openssl rand -hex 8)"
 export OPERATOR_PROVIDER=ollama ANALYST_PROVIDER=ollama
-export OPERATOR_MODEL=qwen2.5:0.5b ANALYST_MODEL=qwen2.5:1.5b
+export OPERATOR_MODEL=${POWERAGENT_TEST_CHAT_MODEL:-qwen2.5:0.5b} ANALYST_MODEL=${POWERAGENT_TEST_CHAT_MODEL:-qwen2.5:1.5b}
 export EMBEDDING_MODEL=nomic-embed-text:latest OLLAMA_URL=http://ollama:11434
 export HTTPS_PORT=0 PGHOST=db PGPORT=5432 PGSSLMODE=disable
 export COMPOSE_FILE=compose.yaml:compose.override.yaml

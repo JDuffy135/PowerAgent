@@ -49,9 +49,11 @@ function App() {
   const [disclosureAttempt, setDisclosureAttempt] = useState(0);
   const epoch = useRef(0);
   const writing = useRef(false);
+  // Focus and session events can fire before React removes the old listeners.
+  const logoutPending = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (writing.current || retryLogout) return;
+    if (writing.current || logoutPending.current) return;
     const id = ++epoch.current;
     try {
       const response = await api("session");
@@ -67,10 +69,11 @@ function App() {
     } finally {
       if (id === epoch.current) setBusy(false);
     }
-  }, [retryLogout]);
+  }, []);
 
   useEffect(() => {
     function changed() {
+      if (logoutPending.current) return;
       ++epoch.current;
       writing.current = false;
       setAccount(undefined);
@@ -81,6 +84,7 @@ function App() {
     }
     if (retryLogout) return;
     function hide() {
+      if (logoutPending.current) return;
       ++epoch.current;
       setAccount(undefined);
       setBusy(true);
@@ -109,6 +113,7 @@ function App() {
     const data = Object.fromEntries(new FormData(form));
     const id = ++epoch.current;
     writing.current = true;
+    logoutPending.current = action === "logout";
     setBusy(true);
     setMessage("");
     if (account) setAccount(undefined);
@@ -123,6 +128,7 @@ function App() {
         return;
       }
       form.reset();
+      logoutPending.current = false;
       setRetryLogout(false);
       setOffline(false);
       setMode("login");

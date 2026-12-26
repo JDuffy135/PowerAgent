@@ -26,7 +26,7 @@ const noBody = { today: "2026-12-24", period: calendar, withheld_imports: { body
 const amount = (value, unit) => ({ value: String(value), unit, display: { value: String(value), unit } });
 
 async function render(t, initial, profileWrite, exerciseRequest, periodRequest, workoutRequest, bodyRequest, sourceRequest,
-  modelRequest, importRequest, analyticsRequest) {
+  modelRequest, importRequest, analyticsRequest, chatRequest) {
   const { window } = new JSDOM(readFileSync("public/index.html"), {
     url: "https://localhost/", runScripts: "outside-only", pretendToBeVisual: true,
   });
@@ -46,6 +46,10 @@ async function render(t, initial, profileWrite, exerciseRequest, periodRequest, 
     sites: [{ name: "Upper arms", bilateral: true }] };
   window.fetch = async (url, options) => {
     requests.push(url);
+    if (url.startsWith("/api/chat") || url === "/api/search") {
+      assert.equal(options.headers["X-PowerAgent-Account"], session.username);
+      return chatRequest ? chatRequest(url, options) : Response.json([]);
+    }
     if (url === "/api/imports" && !importRequest) return Response.json([]);
     if (url.startsWith("/api/imports")) return importRequest(url, options);
     if (url.startsWith("/api/analytics/")) {
@@ -223,7 +227,7 @@ test("keyboard navigation, filters, Upload selections and independent Chat draft
   assert.ok(doc.activeElement === button("Open chat panel"));
   await user.keyboard("{Enter}");
   assert.equal(ui.getByLabelText("Draft question").value, "First draft");
-  assert.ok(requests.every(url => ["/api/auth/session", "/api/profile", "/api/body-entry/form", "/api/imports", "/api/analytics/options"].includes(url)));
+  assert.ok(requests.every(url => ["/api/auth/session", "/api/profile", "/api/body-entry/form", "/api/imports", "/api/analytics/options", "/api/chat"].includes(url)));
 });
 
 test("loading, failure, retry and empty history stay distinct", async t => {
@@ -995,4 +999,114 @@ test("a chart correction refreshes the point and explains a record that leaves t
   await user.click(button("Open corrected record"));
   await ui.findByRole("heading", { name: "Weigh-in · 2026-10-01" });
   assert.ok(doc.activeElement.textContent.includes("2026-10-01"));
+});
+
+test("Chat attaches Trends, rejoins a lost response, shows evidence and requires a deliberate rerun", async t => {
+  const sent = [];
+  let turn;
+  let finish = false;
+  const app = await render(t, alpha, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    url => Response.json(url.pathname.endsWith("/options") ? choices : trained),
+    (path, options) => {
+      if (options.body) {
+        const request = JSON.parse(options.body);
+        sent.push(request);
+        turn = { id: request.id, conversation_id: request.conversation_id, status: "active", question: request.text ?? "Again" };
+        if (sent.length === 1) throw Error("Acknowledgement lost");
+      }
+      if (path === "/api/chat" && !options.body) return Response.json(turn ? [turn] : []);
+      if (finish && !options.body) {
+        assert.equal(path, "/api/chat/" + turn.id);
+        turn = sent.length === 1 ? { ...turn, status: "outdated" } : {
+          ...turn, status: "complete", reply: { lines: [{ text: "Two sessions", sources: [] }], scope: [], gaps: [],
+            evidence: [{ text: "Training dates", sources: [] }] },
+        };
+      }
+      return Response.json(turn);
+    });
+  await app.heading("Trends");
+  await app.user.selectOptions(app.ui.getByLabelText("Measure"), "sessions");
+  await app.user.click(await app.ui.findByRole("button", { name: "Ask about this chart" }));
+  await app.user.type(app.ui.getByLabelText("Draft question"), "How many sessions?");
+  await app.user.click(app.button("Send question"));
+  await app.user.click(app.button("Expand to full screen"));
+  await app.ui.findByText(/Checking saved evidence/);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].reference.measure, "sessions");
+  assert.match(sent[0].reference.query, /^analytics\/training\?/);
+  finish = true;
+  await app.ui.findByText(/Potentially outdated/, {}, { timeout: 3000 });
+  await app.user.click(app.button("Return to panel"));
+  assert.equal(sent.length, 1);
+  await app.user.click(app.button("Run again"));
+  await app.ui.findByText("Two sessions", {}, { timeout: 3000 });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].retry, sent[0].id);
+  await app.user.click(app.ui.getByText(/Show evidence/));
+  await app.ui.findByText("Training dates");
+});
+
+test("Search in Chat keeps filters and draft, opens the record and distinguishes reduced coverage from empty", async t => {
+  const posts = [];
+  const app = await render(t, beta, undefined, undefined, undefined, undefined, undefined,
+    () => Response.json({ id: ride, kind: "workouts", revision: 1, values: { logged_on: "2026-12-18", description: "Ride", entries: [] },
+      original: {}, history: [], source: [], activities: [], original_logged_on: null, estimated_kcal: null }),
+    undefined, undefined, undefined, (path, options) => {
+      if (!options.body) return Response.json([]);
+      assert.equal(path, "/api/search");
+      posts.push(JSON.parse(options.body));
+      const results = posts.length === 1 ? [{ source: { kind: "workouts", id: ride }, date: "2026-12-18", wording: "related",
+        location: { field: "notes" }, excerpt: "A synthetic clue", matched_by: ["meaning"] }] : [];
+      return Response.json({ coverage: { notes_searched: 3, meaning: { status: "partial", compared: 1, notes: 3 } },
+        results, offset: 0, total: results.length, more: false });
+    });
+  await app.heading("Upload");
+  await app.user.click(app.button("Chat"));
+  await app.user.type(app.ui.getByLabelText("Draft question"), "Private draft");
+  await app.user.click(app.button("Search"));
+  await app.user.type(app.ui.getByLabelText("Training notes"), "readiness");
+  await app.user.type(app.ui.getByLabelText("From"), "2026-12-01");
+  await app.user.click(app.button("Search notes"));
+  await app.ui.findByText(/possible interpretation only/);
+  assert.equal(posts[0].first, "2026-12-01");
+  await app.user.click(app.button("Open 2026-12-18"));
+  await app.user.click(app.button("Return to Chat"));
+  assert.equal(app.ui.getByLabelText("Training notes").value, "readiness");
+  assert.equal(app.ui.getByLabelText("From").value, "2026-12-01");
+  await app.user.click(app.button("Search notes"));
+  await app.ui.findByText("No matches in the available results.");
+  await app.user.click(app.button("Back to conversation"));
+  assert.equal(app.ui.getByLabelText("Draft question").value, "Private draft");
+  assert.equal(posts.length, 2);
+});
+
+test("a late Chat answer cannot populate another account after sign-out", async t => {
+  const late = Promise.withResolvers();
+  const requested = Promise.withResolvers();
+  let sends = 0;
+  const app = await render(t, alpha, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    undefined, (path, options) => {
+      if (options.headers["X-PowerAgent-Account"] === "beta") return Response.json([]);
+      if (options.body) sends++;
+      if (path === "/api/chat/active") {
+        requested.resolve();
+        return late.promise;
+      }
+      return Response.json([{ id: "active", conversation_id: "original", status: "active", question: "Private question" }]);
+    });
+  await app.heading("Trends");
+  await app.user.click(app.button("Chat"));
+  await app.ui.findByText("Private question");
+  await requested.promise;
+  await app.user.click(app.button("Profile"));
+  await app.user.click(app.button("Sign out"));
+  await app.heading("Sign in");
+  app.refresh(beta, true);
+  await app.heading("Upload");
+  await app.user.click(app.button("Chat"));
+  late.resolve(Response.json({ id: "active", conversation_id: "original", status: "complete", question: "Private question",
+    reply: { lines: [{ text: "Private response", sources: [] }], scope: [], evidence: [], gaps: [] } }));
+  await delay(30);
+  assert.equal(sends, 0);
+  assert.ok(!app.ui.queryByText(/Private/));
 });

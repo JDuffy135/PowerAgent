@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import re
+import time
 
 CONCEPTS = [r"fatigu|tired|asleep|worn out|sexy", r"shoulder|pain", r"chest pad|seat|holes", r"ugly", r"bracing|brace"]
 
@@ -20,8 +21,20 @@ class Stub(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/chat":
+            prompt = json.loads(body["messages"][-1]["content"])
+            if "focus" in body["format"]["properties"]:
+                if "slow synthetic" in prompt["question"]:
+                    time.sleep(2)
+                content = {"read": "none", "focus": "testing", "alternative": "practice"}
+                if "malformed" in prompt["question"]:
+                    content = {"invented": "Unsupported personal claim"}
+            else:
+                content = {"tool": "clarify", "analysis": False}
+            self.reply({"message": {"content": json.dumps(content)}, "done": True})
+            return
         self.reply({"embeddings": [embed(text) for text in body["input"]]} if self.path == "/api/embed"
-                   else {"capabilities": ["embedding"]})
+                   else {"capabilities": ["embedding", "completion"]})
 
     def reply(self, data):
         self.send_response(200)
