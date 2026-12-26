@@ -312,6 +312,12 @@ class Training(unittest.TestCase):
                                "Slow lowering": "assumed"}.items():
             self.assertEqual(tm.effort(make(load=1, reps=1, role="accessory", activity_notes=note)), expected, note)
 
+    def test_rolling_year_edges(self):
+        self.assertEqual(tm.rolling_year(date(2026, 12, 24)), (date(2025, 12, 25), date(2026, 12, 24)))
+        self.assertEqual(tm.rolling_year(date(2024, 2, 29)), (date(2023, 3, 1), date(2024, 2, 29)))
+        # A date field reports year 1 while a year is being typed.
+        self.assertEqual(tm.rolling_year(date(1, 12, 1)), (date.min, date(1, 12, 1)))
+
     def test_frequency_and_spans(self):
         rows = [make("2026-03-02", 100, 5, workout="a"), make("2026-03-02", 100, 5, workout="b"),
                 missed("2026-03-04", 500, workout="c"), make("2026-03-05", 100, outcome="skipped", workout="d")]

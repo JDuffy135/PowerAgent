@@ -538,6 +538,42 @@ test("manual workout keeps the explicit date and circuit results through library
   ]);
 });
 
+test("a workout edited after a lost save response is a new submission, and an unedited retry is not", async t => {
+  const exercises = [{ id: "1", name: "Grip trainer", aliases: [], resistance: "fixed", type: "strength", bodyweight: false }];
+  const saves = [];
+  const { ui, user, button, heading, doc } = await render(t, { ...alpha, recordTypes: [] }, undefined, undefined, undefined,
+    (url, options) => {
+      if (url.startsWith("/api/workouts/form")) return Response.json({
+        today: "2026-12-25", proposed_date: "2026-12-24", display_units: "imperial", blocks: [], exercises,
+      });
+      if (url.endsWith("/preview")) return Response.json({ ready: true, stage: "review", token: "reviewed", entries: [] });
+      saves.push(JSON.parse(options.body));
+      if (saves.length < 3) return Response.json({ detail: "Save unconfirmed." }, { status: 503 });
+      return Response.json({ id: "saved", logged_on: "2026-12-24", description: "" });
+    });
+  await heading("Upload");
+  await user.click(button("New workout"));
+  await ui.findByLabelText("Workout date");
+  await user.click(button("Add exercise"));
+  await user.selectOptions(within(doc.querySelector(".workout-activity")).getByLabelText("Exercise", { exact: true }), "1");
+  await user.type(ui.getByLabelText("Reported reps"), "5");
+  await user.click(button("Review workout"));
+  await heading("Review workout");
+  await user.click(button("Save workout"));
+  await ui.findByText("Save unconfirmed.");
+  await user.click(button("Save workout"));
+  await waitFor(() => assert.equal(saves.length, 2), { container: doc.body });
+  assert.equal(saves[0].submission_id, saves[1].submission_id);
+  await user.click(await ui.findByRole("button", { name: "Edit workout draft" }));
+  await user.type(ui.getByLabelText("Reported reps"), "{Backspace}8");
+  await user.click(button("Review workout"));
+  await heading("Review workout");
+  await user.click(button("Save workout"));
+  await ui.findByText("Workout saved · 2026-12-24");
+  assert.equal(saves[2].draft.entries[0].sets[0].reps, "8");
+  assert.notEqual(saves[2].submission_id, saves[0].submission_id);
+});
+
 test("manual body forms review conflicts, preserve zero and retain independent side drafts", async t => {
   const previews = [];
   const saves = [];
@@ -561,7 +597,17 @@ test("manual body forms review conflicts, preserve zero and retain independent s
   await heading("Trends");
   await user.click(button("Upload"));
   await user.click(button("Nutrition"));
-  assert.equal((await ui.findByLabelText("Date")).value, "2026-12-24");
+  const dated = await ui.findByLabelText("Date");
+  assert.equal(dated.value, "2026-12-24");
+  // A mistyped year is questioned once the field is left. Choosing the suggestion fills the form.
+  await user.clear(dated);
+  await user.type(dated, "0202-12-05");
+  assert.ok(!ui.queryByText(/looks mistyped/));
+  await user.tab();
+  assert.ok(ui.getByText(/The year 0202 looks mistyped/));
+  await user.click(button("Use 2026-12-05"));
+  assert.equal(dated.value, "2026-12-05");
+  assert.ok(!ui.queryByText(/looks mistyped/));
   await user.type(ui.getByLabelText("Calories (kcal)"), "2200");
   await user.type(ui.getByLabelText("Protein (g)"), "150");
   await user.type(ui.getByLabelText("Fat (g)"), "0");
@@ -570,6 +616,7 @@ test("manual body forms review conflicts, preserve zero and retain independent s
   assert.ok(ui.getByText("2140 kcal · Estimated"));
   assert.ok(ui.getByText("2200 kcal"));
   assert.equal(previews[0].fat_g, "0");
+  assert.equal(previews[0].logged_on, "2026-12-05");
   assert.equal(previews[0].carbohydrate_g, null);
   await user.click(button("Keep saved summary"));
   await ui.findByLabelText("Calories (kcal)");
@@ -701,7 +748,8 @@ test("the saved-workout editor hydrates a group and submits surviving exercise a
     approximate_date: false, week: 2, days: [4, 5], block_id: "block", assignment: "assign",
     entries: [{ id: "group", kind: "circuit", members: exercises.map((item, index) => ({
       id: `member-${index}`, kind: "exercise", exercise_id: item.id, skipped: false,
-      sets: [{ id: `set-${index}`, resistance: "fixed", round_number: 1, reps: String(10 + index), notes: "Recorded set" }],
+      sets: [{ id: `set-${index}`, resistance: "fixed", round_number: 1, reps: String(10 + index), full_reps: 10 + index, notes: "Recorded set" },
+        ...(index ? [{ id: "confirmed", resistance: "fixed", round_number: 2, reps: "1", full_reps: 0, outcome: "partial" }] : [])],
     })) }],
   };
   const submitted = [];
@@ -728,6 +776,9 @@ test("the saved-workout editor hydrates a group and submits surviving exercise a
   assert.equal(ui.getByLabelText("Program week").value, "2");
   await user.selectOptions(ui.getByLabelText("Group type"), "superset");
   const second = within(doc.querySelectorAll(".workout-activity")[1]);
+  // Correcting a result recounts it. A count that was confirmed separately stays.
+  await user.type(second.getAllByLabelText("Reported reps")[0], "{Backspace}2");
+  await user.type(second.getAllByLabelText("Reported reps")[1], "{Backspace}2");
   await user.click(second.getByRole("button", { name: "Move member 2 up" }));
   await user.click(button("Review workout"));
   await heading("Review workout");
@@ -736,7 +787,9 @@ test("the saved-workout editor hydrates a group and submits surviving exercise a
   assert.equal(submitted[0].week, 2);
   assert.deepEqual(submitted[0].days, [4, 5]);
   assert.deepEqual(submitted[0].entries[0].members.map(member => [member.id, member.sets[0].id, member.sets[0].reps]),
-    [["member-1", "set-1", "11"], ["member-0", "set-0", "10"]]);
+    [["member-1", "set-1", "12"], ["member-0", "set-0", "10"]]);
+  assert.deepEqual(submitted[0].entries[0].members.flatMap(member => member.sets.map(set => [set.reps, set.full_reps])),
+    [["12", null], ["2", 0], ["10", 10]]);
 });
 
 test("text preview rejects a short read and shows reconciled coverage for the selected type", async t => {
@@ -818,6 +871,46 @@ test("an import resumes without the file, saves from the summary and recovers a 
   assert.equal(writes, 1);
   assert.ok(ui.getByText(/· 0 unresolved questions/));
   assert.ok(!ui.queryByRole("button", { name: "Save import" }));
+});
+
+test("import review offers a suggested year and confirms a rating from the note", async t => {
+  const record = { id: "3.1", label: "Push", sources: ["3.1"], logged_on: null, original_date: "12/5/0202", action: "withheld",
+    pending: ["3.1:date"], excerpt: "12/5/0202 Push", notes: [], activities: [] };
+  const base = { id: "upload-id", kind: "workouts", revision: 1, token: "first", position: 0, moves: [], summary: false,
+    review_units: true, library: [], blocks: [], passages: [], coverage: { counts: {}, lines: 0, passages: 0 },
+    totals: { new: 1, update: 0, omitted: 0, unchanged: 0, withheld: 0, unresolved: 1 } };
+  const date = { id: "3.1:date", record: "3.1", code: "date", edit: "Date", message:
+    "The year in 12/5/0202 looks mistyped. Suggested date 2026-12-05, from nearby dates in this file.",
+    choices: [{ value: "suggest", label: "Use suggested date" }, { value: "skip", label: "Skip" }] };
+  const rating = { id: "3.1:q1", record: "3.1", code: "rpe", edit: "Corrected RPE", target: {}, proposed: { rpe: "8–9" },
+    message: "Save effort for Bench? Set 1 · RPE 8–9.",
+    choices: [{ value: "accept", label: "Save effort" }, { value: "skip", label: "Skip" }] };
+  const answers = [];
+  const { ui, user, button, heading, window } = await render(t, beta, ...Array(7), (url, options) => {
+    if (url === "/api/imports") return Response.json([]);
+    if (url.endsWith("/preview")) return Response.json({ ...base, records: [record], questions: [date] });
+    answers.push(JSON.parse(options.body).decisions[0].value);
+    const set = { position: 1, load: { kind: "weight", value: "100", unit: "lb" }, original_result: "5",
+      rpe: answers.length > 1 ? answers.at(-1) : undefined };
+    return Response.json({ ...base, revision: answers.length + 1, questions: answers.length > 1 ? [] : [rating],
+      records: [{ ...record, logged_on: "2026-12-05", action: "new", pending: [],
+        activities: [{ id: "a", label: "Bench", kind: "exercise", sets: [set] }] }] });
+  });
+  await heading("Upload");
+  await user.click(button("Import text file"));
+  const file = new window.File(["test"], "trial.txt", { type: "text/plain" });
+  file.arrayBuffer = async () => new TextEncoder().encode("test").buffer;
+  await user.upload(ui.getByLabelText("Text file"), file);
+  await user.click(button("Preview text file"));
+  await heading(/looks mistyped. Suggested date 2026-12-05/);
+  await user.click(button("Use suggested date"));
+  await heading(/Save effort for Bench/);
+  assert.ok(ui.getByText("Proposed · 8–9"));
+  assert.ok(!ui.queryByText(/^Affected/));
+  await user.type(ui.getByLabelText("Corrected RPE"), "8.5");
+  await user.click(button("Correct"));
+  assert.ok((await ui.findAllByText(/RPE 8.5/)).length);
+  assert.deepEqual(answers, ["suggest", "8.5"]);
 });
 
 const ride = "11111111-1111-4111-8111-111111111111";

@@ -1,7 +1,7 @@
 """Source inventory and deterministic parsing for the four text import tabs."""
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 import re
 
@@ -14,10 +14,14 @@ MONTHS = {name[:3].casefold(): i for i, name in enumerate(
      "September", "October", "November", "December"), 1)}
 MONTH = "|".join(MONTHS)
 YEAR = r"(?:19|20)\d{2}"
+# Mistyped years such as 0202 or 20226 stay part of the date, so they are questioned instead of dropped.
+# After a month and day, a number that could be a quantity counts as a year only where nothing else fits.
+WORD_YEAR = (rf"(?:,?\s+(?:{YEAR}(?!\s*(?:k?cal|g|kgs?|lbs?)\b)|0\d{{3}}|20\d{{3}})(?!\d)"
+             rf"|,\s+\d{{4}}(?=\s*(?:$|[:(–—-]))|,\s+\d{{3}}(?=\s*:\s*\S))")
 DATE = re.compile(
-    rf"^(?:date\s*:\s*)?(?:(?P<iso>{YEAR}-\d{{1,2}}-\d{{1,2}})"
-    rf"|(?P<numeric>\d{{1,2}}/\s*~?\d{{1,2}}(?:/\d{{2,4}})?)"
-    rf"|(?P<words>(?:{MONTH})[a-z]*\.?\s+~?\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s+{YEAR})?))"
+    rf"^(?:date\s*:\s*)?(?:(?P<iso>\d{{4,5}}-\d{{1,2}}-\d{{1,2}}|(?:20|02)\d-\d{{2}}-\d{{2}})"
+    rf"|(?P<numeric>\d{{1,2}}/\s*~?\d{{1,2}}(?:/\d{{2,5}})?)"
+    rf"|(?P<words>(?:{MONTH})[a-z]*\.?\s+~?\d{{1,2}}(?:st|nd|rd|th)?{WORD_YEAR}?))"
     rf"(?![\w./])", re.I)
 SECTION = re.compile(
     rf"^(?:(?P<year>{YEAR})\s+)?"
@@ -95,9 +99,9 @@ def date_first(value):
 def make_date(year, month, day):
     if not year:
         return None
-    year = int(year)
-    if year < 100:
-        year += 2000
+    year = int(year) + (2000 if len(str(year)) <= 2 else 0)
+    if not re.fullmatch(YEAR, str(year)):
+        return None
     try:
         return date(year, int(month), int(day)).isoformat()
     except ValueError:
@@ -114,6 +118,8 @@ class Passage:
     unit: str | None = None
     title_year: int | None = None
     inferred: bool = False
+    # Why the date needs review, with the likeliest date when the file or the calendar suggests one.
+    date_check: dict | None = None
     marker: bool = False
     disposition: str = "unrecognized"
     reason: str | None = None
@@ -176,9 +182,57 @@ def inventory(text):
     return items
 
 
-def classify(items):
+TRAINING = re.compile(r"\b(?:workout|block\s*\d+|week\s*\d+|unprogrammed|bike ride|"
+                      r"lift(?:ing)? session|training day)\b", re.I)
+TRAINING_FIELD = re.compile(r"^(?:reps?|duration|time|distance|sets?)\s*:", re.I)
+
+
+def trains(items, i, rest):
+    """A date with lifting fields nearby starts a workout, whatever came before it."""
+    if TRAINING.search(rest):
+        return True
+    for candidate in items[i + 1:i + 13]:
+        if date_prefix(candidate.text)[0] or SECTION.fullmatch(candidate.text):
+            return False
+        if TRAINING_FIELD.match(candidate.text):
+            return True
+    return False
+
+
+def reads_as(kind, value):
+    """Whether text after a date is clearly an entry of this type."""
+    if kind == "bodyweight":
+        value = re.sub(r"\s*\[[^\]]*\]?\s*$", "", value)
+        if month := MONTHLY.match(value):
+            value = value[month.end():]
+        return bool(BODY_WEIGHT.fullmatch(value)) and not NOT_A_READING.search(value)
+    if kind == "nutrition":
+        return bool(MACRO.search(value))
+    reading = MEASUREMENT.fullmatch(value)
+    return bool(reading and reading["unit"])
+
+
+def unlabeled(items, selected):
+    """Return how far the selected tab decides the type of a file without any section heading.
+
+    "all" covers every dated line. "entries" covers only readable ones, because the file also holds workouts.
+    """
+    if selected == "workouts" or any(SECTION.fullmatch(item.text) for item in items):
+        return None
+    readable = workouts = False
+    for i, item in enumerate(items):
+        dated, rest = date_prefix(item.text)
+        if TRAINING_FIELD.match(item.text) or dated and TRAINING.search(rest):
+            workouts = True
+        elif not INLINE_KIND.match(rest) and reads_as(selected, rest):
+            readable = True
+    return ("entries" if workouts else "all") if readable else None
+
+
+def classify(items, selected="workouts"):
     kind = None
     year = unit = title = None
+    tab = unlabeled(items, selected)
     for i, item in enumerate(items):
         value = item.text
         if section := SECTION.fullmatch(value):
@@ -198,19 +252,18 @@ def classify(items):
             if kind != "workouts":
                 value = date_first(value)
             dated, rest = date_prefix(value, year)
-            # A date with lifting fields nearby starts a workout even after a preamble.
-            if dated and kind != "workouts" and not INLINE_KIND.match(rest):
-                following = []
-                for candidate in items[i + 1:i + 13]:
-                    if date_prefix(candidate.text)[0] or SECTION.fullmatch(candidate.text):
-                        break
-                    following.append(candidate.text)
-                if (re.search(r"\b(?:workout|block\s*\d+|week\s*\d+|unprogrammed|bike ride|"
-                              r"lift(?:ing)? session|training day)\b", rest, re.I)
-                        or any(re.match(r"^(?:reps?|duration|time|distance|sets?)\s*:", x, re.I)
-                               for x in following)):
-                    kind, year, unit = "workouts", None, None
-            if kind is None and dated and not INLINE_KIND.match(rest):
+            entry = not INLINE_KIND.match(rest)
+            if tab and entry and (dated or kind is None):
+                # Without headings, the selected tab names the type of every date that is not a workout.
+                following = items[i + 1].text if i + 1 < len(items) else ""
+                reads = reads_as(selected, rest) or dated and not rest and reads_as(selected, following)
+                if dated and trains(items, i, rest):
+                    kind = "workouts"
+                elif reads or dated and tab == "all":
+                    kind = selected
+            elif dated and kind != "workouts" and entry and trains(items, i, rest):
+                kind, year, unit = "workouts", None, None
+            if kind is None and dated and entry:
                 kind = "workouts"
         item.context, item.year, item.unit, item.title_year = kind, year, unit, title
         # Explicit inline labels are local to the passage. A workout note remains a workout note.
@@ -236,27 +289,122 @@ def mark_structure(items, kind):
             item.disposition, item.reason = "omitted", "Divider or empty checklist"
 
 
-def month_day(original):
+def written_date(original):
+    """Return the year as typed, if any, with the month and day."""
     label = re.sub(r"^date\s*:\s*", "", original, flags=re.I)
     numbers = re.findall(r"\d+", label)
-    named = MONTHS.get(label[:3].casefold())
-    return (named, numbers[0]) if named else numbers[:2]
+    if named := MONTHS.get(label[:3].casefold()):
+        return next(iter(numbers[1:]), None), named, numbers[0]
+    if re.match(r"\d+-", label):
+        return tuple(numbers)
+    return next(iter(numbers[2:]), None), *numbers[:2]
 
 
-def infer_years(items, today):
+@dataclass
+class Head:
+    """A dated line of the selected type, in file order."""
+    item: Passage
+    known: date | None
+    year: str | None
+    month: int | str
+    day: int | str
+
+
+def dated_heads(items, kind):
+    heads = []
+    for item in items:
+        if item.disposition != "unrecognized" or item.context != kind:
+            continue
+        value = item.text if kind == "workouts" else date_first(item.text)
+        dated, rest = date_prefix(value, item.year)
+        if not dated and kind != "workouts" and (inline := INLINE_KIND.match(rest)):
+            dated, rest = date_prefix(rest[inline.end():], item.year)
+        if dated:
+            parts = written_date(dated["original_date"])
+            known = dated["logged_on"]
+        elif kind == "bodyweight" and (month := MONTHLY.match(rest)):
+            parts = month["year"], MONTHS[month["month"][:3].casefold()], 1
+            known = make_date(month["year"] or item.year or item.title_year, *parts[1:])
+        else:
+            continue
+        heads.append(Head(item, known and date.fromisoformat(known), *parts))
+    return heads
+
+
+def distance(a, b):
+    return abs(a - b).days
+
+
+def beside(heads, i, step, skip=lambda head: False):
+    i += step
+    while 0 <= i < len(heads):
+        head = heads[i]
+        if head.known and not head.item.date_check and not skip(head):
+            return head.known
+        i += step
+
+
+def flag_years(heads, today):
+    """Mark written years that cannot be right, or that break an otherwise close run of dates."""
+    for head in heads:
+        if head.year and not head.known and not make_date(head.year, 1, 1):
+            head.item.date_check = {"reason": "year"}
+        elif head.known and head.known > today + timedelta(days=1):
+            head.item.date_check = {"reason": "future"}
+    stray = []
+    for i, head in enumerate(heads):
+        if not head.year or not head.known or head.item.date_check:
+            continue
+        # A few neighbors can share the mistake, as happens in early January.
+        near = [beside(heads, i, step, lambda other: distance(other.known, head.known) <= NEARBY) for step in (-1, 1)]
+        if all(near) and distance(*near) <= NEARBY and all(distance(head.known, d) > NEARBY for d in near):
+            moved = suggested_date(head, near, today)
+            if moved and all(distance(moved, d) <= NEARBY for d in near):
+                stray.append(i)
+    runs = []
+    for i in stray:
+        if runs and runs[-1][-1] == i - 1:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    for run in runs:
+        if len(run) <= 3:
+            for i in run:
+                heads[i].item.date_check = {"reason": "far"}
+
+
+def suggested_date(head, near, today):
+    """The same month and day in the year closest to the neighboring dates, never in the future."""
+    near = [d for d in near if d]
+    years = {d.year + step for d in near for step in (-1, 0, 1)} if near else (
+        [int(head.item.year)] if head.item.year else range(today.year, today.year - 9, -1))
+    options = [date.fromisoformat(d) for year in years if (d := make_date(year, head.month, head.day))]
+    options = [d for d in options if d <= today]
+    return min(options, key=lambda d: sum(distance(d, other) for other in near or [today]), default=None)
+
+
+def suggest_dates(heads, today):
+    """Offer a date wherever the year is missing or doubtful. The lifter always decides."""
+    for i, head in enumerate(heads):
+        check = head.item.date_check
+        if head.item.inferred or not check and (head.known or head.year):
+            continue
+        near = [beside(heads, i, step) for step in (-1, 1)]
+        found = suggested_date(head, near, today)
+        if not check and not found:
+            continue
+        head.item.date_check = {"reason": "missing", **(check or {}), "nearby": any(near),
+                                "suggested": found.isoformat() if found else None}
+
+
+def infer_years(heads, today):
     """Give an undated year to session headings from their dated neighbors.
 
     Explicit years anchor both directions. Each heading takes the year closest to the session
     beside it, so newest-first and oldest-first logs both work. Disagreement, long gaps and
     future dates stay without a year and are asked about.
     """
-    heads = []
-    for item in items:
-        if item.disposition == "unrecognized" and item.context == "workouts":
-            dated, _ = date_prefix(item.text, item.year)
-            if dated:
-                month, day = month_day(dated["original_date"])
-                heads.append((item, dated["logged_on"] and date.fromisoformat(dated["logged_on"]), month, day))
+    heads = [(head.item, None if head.item.date_check else head.known, head.month, head.day) for head in heads]
     if all(known for _, known, _, _ in heads):
         return
 
@@ -291,7 +439,7 @@ def infer_years(items, today):
         return
     for item, known, _, _ in heads:
         value = result.get(item.id)
-        if not known and value and value <= today:
+        if not known and not item.date_check and value and value <= today:
             item.year, item.inferred = value.year, True
 
 
@@ -303,7 +451,8 @@ BODY_WEIGHT = re.compile(
     rf"^\s*(?P<approx>[~≈]?)(?P<value>{NUMBER})\s*(?P<unit>{WEIGHT_UNIT})?(?![\w.])"
     r"(?P<tail>\s*(?:\([+-][^()]*\))?\s*(?:@\s*\d{1,2}:\d{2}(?::\d{2})?\s*)?)"
     r"(?:\s*[-–—]\s*(?P<notes>.+))?\s*$", re.I)
-MONTHLY = re.compile(rf"^(?P<month>{MONTH})[a-z]*\.?(?:\s+(?P<year>{YEAR}))?\s*[:=]\s*", re.I)
+MONTHLY = re.compile(rf"^(?P<month>{MONTH})[a-z]*\.?(?:\s+(?P<year>\d{{3,5}}))?\s*[:=]\s*", re.I)
+NOT_A_READING = re.compile(r"\b(goal|target|guess|peak|estimated)\b", re.I)
 NUTRIENT = r"protein|carbohydrates?|carbs?|fat|kcal|calories?"
 MACRO = re.compile(
     rf"(?<!\w)(?:(?P<first>{NUTRIENT})\s*(?:[:=]\s*)?(?P<amount>{NUMBER})\s*(?:g|kcal|calories?)?"
@@ -354,13 +503,15 @@ def parse_body(preview, items, *, occupied_dates):
             rest = rest[month.end():]
         base = {**(effective_date or {"logged_on": None, "date_precision": None}),
                 "id": source.id, "sources": [source.id], "label": None}
+        if effective_date and (check := (source if month else current_header).date_check):
+            base["date_check"] = check
         if not month and current_header and current_header is not source:
             base["sources"].insert(0, current_header.id)
         if preview.kind == "bodyweight":
             comment = re.search(r"\s*\[([^\]]*)\]?\s*$", rest)
             if comment:
                 rest = rest[:comment.start()]
-            if re.search(r"\b(goal|target|guess|peak|estimated)\b", rest, re.I):
+            if NOT_A_READING.search(rest):
                 source.disposition, source.reason = "omitted", "Comment, estimate or goal"
                 continue
             if not (reading := BODY_WEIGHT.fullmatch(rest)):
@@ -433,7 +584,7 @@ def parse_body(preview, items, *, occupied_dates):
                     or any(not item["unit"] or Decimal(item["value"]) <= 0 for item in base["readings"])):
                 preview.ask("measurement", "Confirm an ambiguous site, unit, or circumference.", source,
                             record=base["id"])
-        if not base["logged_on"] or base["date_precision"] == "approximate":
+        if not base["logged_on"] or base["date_precision"] == "approximate" or base.get("date_check"):
             preview.ask("date", "Confirm the date for this reading.", source, record=base["id"])
         if source.disposition != "review":
             source.disposition = "parsed"
@@ -455,10 +606,13 @@ def parse_text(kind, text, *, account_unit="lb", override=None, exercise_units=N
     from poweragent.imports.workouts import parse_workouts
 
     items = inventory(text)
-    classify(items)
+    classify(items, kind)
     mark_structure(items, kind)
+    heads, today = dated_heads(items, kind), date.today()
+    flag_years(heads, today)
     if kind == "workouts":
-        infer_years(items, date.today())
+        infer_years(heads, today)
+    suggest_dates(heads, today)
     preview = Preview(kind)
     if kind == "workouts":
         parse_workouts(preview, items, exercise_units or {}, override, account_unit)

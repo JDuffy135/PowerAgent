@@ -183,7 +183,7 @@ export function Trends({ username, active, records, openUpload, openPeriods, tar
       if (filters.purpose) shared.set("purpose", filters.purpose);
       if (filters.rpe) shared.set("min_rpe", filters.rpe);
     }
-  }
+  } else shared.set("kind", kind);
   const endpoint = kind !== "workouts" ? "body" : annual ? "annual" : measure === "strength" ? "strength" : "training";
   function path(period: Record<string, string>) {
     const query = new URLSearchParams(shared);

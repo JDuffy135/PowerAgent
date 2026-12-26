@@ -8,8 +8,8 @@
 | --- | --- |
 | Stage | Phases 01–19 implemented. The Phase 20 evaluation ran on the owner's Ubuntu desktop on 2026-12-26. PowerAgent is not release ready while the Mac checks are open. |
 | Completed implementation phases | 17 of 20 signed off (01–12 and 14–18). Phases 13, 19 and 20 wait for checks on the owner's Mac. |
-| Active phase | Phase 20, waiting for the Mac checks. The owner reviewed and committed the changes on 2026-12-26. |
-| Last completed work | [Phase 20 evaluation and fixes](#phase-20-release-results) |
+| Active phase | Phase 20, waiting for the Mac checks. The owner committed the phase on 2026-12-26. The [final review](#final-review) and the [owner's answers](#owner-answers) followed. Both are uncommitted. |
+| Last completed work | [Changes from the owner's answers](#owner-answers), after the [final review](#final-review) |
 | Next phase | None. Phase 20 is the last one. |
 | First action | Install on the desktop, follow [Open PowerAgent from the Mac](../README.md#open-poweragent-from-the-mac) and repeat the [open checks](#open-before-release). |
 | Known blockers | No agent can operate the Mac. The Mac's address is needed for `LAN_CLIENTS`. |
@@ -233,7 +233,7 @@ Run the complete local release suite on a recorded build and model configuration
 - **Phase 11 providers.** [Runtime](../backend/poweragent/models/runtime.py) and [notices](../backend/poweragent/models/notices.py) use installation-level operator and analyst choices, local embeddings, and per-account disclosure state in [migration 010](../backend/migrations/010_model_configuration.sql). [Model status](../frontend/src/account/model-status.tsx) remains independent of form entry. Hosted routing requires the explicit configuration described in [README](../README.md).
 - **Phase 12 previews.** [Inventory](../backend/poweragent/imports/text.py) and [workout parsing](../backend/poweragent/imports/workouts.py) return selected-type evidence, record proposals, questions and reconciled counts. [Preview requests](../backend/poweragent/imports/preview.py) are read-only by default. The browser checks the file byte count before decoding. An optional operator suggestion is restricted to supported excerpts.
 - **Importer follow-up.** [Workout parsing](../backend/poweragent/imports/workouts.py) reads each load with the exercise beside it and keeps separate load slots per superset member. A week and day label such as `w2d4-5` sets the program fields, and the text before it is the block. The saved description drops the block name and clock times, as the block specification requires. `infer_years` in [the inventory](../backend/poweragent/imports/text.py) takes missing years from neighboring dates and marks the record `year_inferred`. [The writer](../backend/poweragent/imports/write.py) drops empty positions before saving with the same rule as manual entry, so saved and staged sets stay aligned. Week and day confirmations are grouped by block.
-- **Importer agent choices.** The owner has not reviewed them.
+- **Importer agent choices.** On 2026-12-26 the owner accepted these.
   - A year is taken from nearby dates only within 120 days and never into the future.
   - `paused`, `spoto` and `deficit` sets become separate exercises, following the existing rule for deficit and Spoto work.
   - A listed load on hangs and planks is added weight.
@@ -241,7 +241,7 @@ Run the complete local release suite on a recorded build and model configuration
 - **Phase 13 checkpoints.** The browser requests staging with the preview. [Migration 011](../backend/migrations/011_import_review.sql) extends existing owner-scoped uploads and occurrences. [LangGraph](../backend/poweragent/imports/plan.py) runs synchronously in the API with explicit PostgreSQL checkpoints between decisions. The worker takes no part in imports. Staging keeps selected passages, captured fallback, decisions and position in the database, without a separate file or filename. Cancel deletes the draft. Save clears it and retains counts, decisions and relevant evidence. Independent deferred items retain the inputs needed to review them.
 - **Phase 13 commits.** [Review service](../backend/poweragent/imports/review.py) locks the account and rebuilds the plan against current rows before accepting the displayed summary. The upload ID identifies the save. A repeat returns the persisted receipt. [Writer](../backend/poweragent/imports/write.py) shares validation and revision logic with manual entry. A pending field can reference stable activity and set IDs. The editor retains the original source separately from later corrections. A pending approval is previewed before it writes. The browser rechecks the upload after a lost acknowledgement.
 - **Phase 14 analytics.** [Calculations](../backend/poweragent/analytics/training_math.py) are pure functions over entered quantities as exact fractions. [Analytics services](../backend/poweragent/analytics/services.py) read accepted rows, apply dated settings and round only for display. A shared lock on the account row keeps the separate reads consistent with concurrent saves. Nothing is cached, so a correction, deletion or deferred approval changes the next result. Phase 15 charts and Phase 17 Chat call these services instead of repeating the calculations. No migration was needed.
-- **Phase 14 agent choices.** These interpret details the specifications leave open. The owner has not reviewed them.
+- **Phase 14 agent choices.** These interpret details the specifications leave open. On 2026-12-26 the owner accepted these.
   - A single means exactly one confirmed full rep. Warm-up sets can hold observed load records and are left out of e1RM and default volume.
   - e1RM requires the total load convention. Left and right sides are separate series.
   - Zero reported reps without a stated outcome count as an unsuccessful attempt.
@@ -251,14 +251,14 @@ Run the complete local release suite on a recorded build and model configuration
   - Block comparisons use assigned workouts by default. Body context always uses calendar dates.
 - **Phase 15 Trends.** [Trends](../frontend/src/trends/trends.tsx) selects and filters, [trend data](../frontend/src/trends/trend-data.ts) turns analytics responses into points, tables and notes, and [Chart](../frontend/src/trends/chart.tsx) draws SVG without a chart library. No calculation is repeated in the browser. Charts reload when Trends becomes active and after a correction, so Profile unit changes and edits elsewhere appear. The [source editor](../frontend/src/records/source-editor.tsx) reports when a corrected date falls outside the dates shown. Chat drafts hold `{text, reference}`. A reference has a label, details, and either a source link or the analytics query. Phase 17 sends this reference with the question and validates the selection against the current account.
 - **Phase 15 analytics additions.** `options` lists filter choices. `training` adds per-date totals, calendar weeks and per-date timed work. Workout evidence lists each exercise with its sets, time and distance. `compare` returns both values beside each change, and `body` returns nutrition values per record. History now reads activities and sets separately, because the joined query turned quadratic while table statistics were stale after an import.
-- **Phase 15 agent choices.** The owner has not reviewed them.
+- **Phase 15 agent choices.** On 2026-12-26 the owner accepted these.
   - Lines join results up to 28 days apart. Longer gaps stay blank.
   - Sessions on one date share a point showing the best result, and the point lists every contributing record.
   - A point with one record opens it directly. An estimate shows its calculation first.
   - Load volume draws a separate chart for each load convention.
   - The strength view opens on the most-trained competition exercise. The annual view is a table with links to each lift's chart.
 - **Phase 16 search.** [Migration 012](../backend/migrations/012_search.sql) adds the `search_notes` view of every current text field and the `search_passages` index. The index holds offsets, a text digest and vectors, and never the text. [Search services](../backend/poweragent/search/services.py) read live notes under the account lock and join a passage only while its digest matches, so an edit or deletion needs no index update to take effect. Exercise names and aliases are read live too. [The worker](../backend/poweragent/search/index.py) indexes pending notes with no transaction open during a model call and gives each account one batch per turn. Raise `VERSION` there after changing how notes are split. Phase 17 calls these services for Chat and Search. Phase 18 extends the view with owner-qualified conversation and memory sources.
-- **Phase 16 agent choices.** The owner has not reviewed them.
+- **Phase 16 agent choices.** On 2026-12-26 the owner accepted these.
   - Notes are split into overlapping passages of up to 100 characters. Longer ones hid single remarks in the example log.
   - Everyday tiredness wording such as “tired”, “asleep” and “worn out” counts as one term in a keyword search. Other topics rely on word stems and meaning.
   - Meaning matches need a similarity of 0.57 with `nomic-embed-text`. Unrelated questions stayed below it on the example log. Another model has no floor until one is measured.
@@ -278,16 +278,24 @@ Run the complete local release suite on a recorded build and model configuration
 - **Phase 19 separate database.** [compose.remote-db.yaml](../compose.remote-db.yaml) replaces the default override and requires `verify-full` TLS. [scripts/move-database](../scripts/move-database) compares every table and then removes the application's login from the old copy, so only one history can accept writes. Host commands share [database.py](../scripts/database.py). The administrator password reaches only the `db-admin` container.
 - **Phase 19 logs.** [Diagnostics](../backend/poweragent/core/diagnostics.py) records a random ID, route template, status, duration and error type. Exception messages and tracebacks are dropped because they can quote records. PostgreSQL logs omit statements and row details. Use `log.error("name type=%s", ...)` without message text in new code.
 - **No encrypted storage on the owner's PC.** On 2026-12-26 the owner chose to skip it for a household desktop, as an exception to the [storage requirement](05-running-and-validating-the-application/Deployment-and-Privacy.md#storage-retention-and-diagnostics). `STORAGE_DIR` stays available.
-- **Phase 19 agent choices.** The owner has not reviewed them.
+- **Phase 19 agent choices.** On 2026-12-26 the owner accepted these.
   - The Mac is admitted by its address in addition to signing in.
   - Locking and unlocking the encrypted volume stays a manual step.
   - The local copy left after a database move is closed to PowerAgent and never deleted automatically.
-- **Phase 20 agent choices.** The owner has not reviewed them.
+- **Imported dates, tabs and effort.** Decided by the owner on 2026-12-26.
+  - An unlabeled dated entry takes the type of the selected tab when at least one line in the file reads as that type. In a file that also holds workouts, only lines that read as the type are taken.
+  - Each doubtful date keeps its original text, a reason and a suggestion. The suggestion uses the nearest trusted dates in the file. Without any, it is the latest occurrence that is not in the future.
+  - An agent choice: a valid year is questioned only when the date is in the future, or more than 120 days from neighbors on both sides that are within 120 days of each other. Up to three entries in a row can share the mistake.
+  - An agent reading of the owner's answer: entry forms suggest the year too. They refuse dates outside 1900–2099 and name the latest matching date. The browser offers it once the field is left, and also questions a future date on Bodyweight, Nutrition and Limb Measurements without refusing it.
+  - A rating question is bound to sets only when the text names them. Compatible ratings can be confirmed together. Targets, denials and other days are ignored.
+- **Phase 20 agent choices.** On 2026-12-26 the owner approved the first and the last of these. Later that day the owner accepted the rest.
   - Chat keeps “I prefer …” and “My goal is …” in any wording. “I'll …”, “I like …” and similar statements are kept only when they name training, food, recovery or a library exercise, and never when they ask to see or do something in the app. The [specification](04-analysis-and-conversation/Search-and-Memory.md#what-carries-forward-automatically) already asks for explicit preferences and decisions, so it is unchanged.
   - A note such as “third set was really 33” or “33x1” after the results proposes a load for that set and changes nothing until accepted. A note naming a substitute machine with its load and reps proposes the substitute as its own exercise.
   - Text under a loaded heading in a language or label the parser does not read is listed as unrecognized. It was silently omitted before.
   - When a file holds identical copies of a workout and only some were deleted, the surviving copies stay unchanged and each surplus copy is offered as previously deleted.
   - A deleted manual workout is not matched to later text, because it holds no source text. Deleted manual weigh-ins, measurements and nutrition are matched by date and value.
+- **Counted reps.** `counted_reps` in [workout entry](../backend/poweragent/records/workout_entry.py) derives full reps from a reported result, and [the form](../frontend/src/records/manual-workout.tsx) mirrors it. Correcting or restoring the reps or outcome recounts them only when the saved count followed from the old result. A separately confirmed count stays, except that choosing **Completed** in the form recounts it. An API client that sends `full_reps` states it explicitly.
+- **Submission identities.** A workout or period review carries one submission ID. Retrying that review reuses it. Reviewing an edited draft creates another, because the server returns the earlier outcome for a known ID without comparing drafts. Date and overlap reviews show the record if the first save did succeed. A confirmed deletion also stores its outcome, without the record's ID.
 - **Feature boundaries.** Hosted inference and a confirmed single-value Chat correction are [optional](01-product-and-user-experience/MVP-Scope.md#6-optional-mvp-capabilities). The required workflow must run locally.
 - **Across phases.** Add account isolation, source traceability, privacy protections, and regression tests as each feature appears. Phases 19 and 20 verify the integrated system.
 
@@ -297,7 +305,7 @@ Run the complete local release suite on a recorded build and model configuration
 - **Open checks.** The Mac portions of A01, A05, A21 and A22 are open. The intact personal log was compared before Phase 20 and was not used again, because Phase 20 allowed synthetic data only. See [open before release](#open-before-release).
 - **Review limits.** Matching uses keyed source evidence, context, multiplicity and saved date candidates. A rewritten passage with a new heading and new date can escape matching. Repeated indistinguishable passages can need another mapping decision. The correction form reparses one complete dated entry. Alignment and substitution wording outside the grammar still needs manual review.
 - **Import wording limits.** A reading on one line is recognized as “Bodyweight: 171 lb”, “Jan 1 Bodyweight: 171 lb” or “Bodyweight Jan 1: 171 lb”, and in the same way for measurements and nutrition. A bare “Upper arms Jan 14: 14 in” outside a measurements section is asked about as an undated workout. Field labels in other languages are listed as unrecognized and need a corrected entry.
-- **Imported effort.** The importer does not extract RPE from workout text. Imported sets have no rating, so adjusted e1RM is unavailable until a rating is entered. Accessory, hypertrophy, strength and health sets can still use the assumed 8+, except where a note mentions RPE or RIR.
+- **Imported effort.** The importer proposes ratings from English wording such as “RPE 8”, “2 RIR” or “@8”. Other wording stays in the note and the sets stay unrated. An unanswered rating question leaves the set unrated. Accessory, hypertrophy, strength and health sets can still use the assumed 8+, except where a note mentions RPE or RIR.
 - **Importing the owner's log.** The layout now imports. Some decisions still need the lifter.
   - Unmarked barbell loads ask for a unit when the same lift also appears in kg. The questions are grouped, and no unit is proposed for barbell lifts.
   - Two loads with a missing comma, one approximate date, 13 shared dates and the listed and reported set counts that differ are asked about.
@@ -319,6 +327,10 @@ Run the complete local release suite on a recorded build and model configuration
   - “Bodyweight Jan 1: 191 lb” became an undated workout under Workouts and was missed under Bodyweight.
   - An imported 29:30 ride opened as “1770 duration”. It is now stored and shown as 29:30.
   - A reopened import receipt kept the unresolved count from the time of saving.
+- **Corrected in the final review.** See the [list and evidence](#final-review).
+- **Files without headings.** The selected tab decides what dated entries are. A line that does not read as that type is listed as unrecognized, or as outside the type when the file also holds workouts.
+- **Lost response for a new exercise.** The exercise form keeps one creation key while open. If a save succeeds, its response is lost and the draft is then edited, the retry opens the exercise as first saved. The result is visible and can be edited.
+- **Mistyped years.** Imports and forms suggest a date for an impossible year. A wrong but plausible year is questioned only in an import, and only between close neighbors. At the start or end of a file, or in a form, 2025 typed for 2026 is saved as written.
 - **Memory wording.** The vocabulary behind automatic memories is English and finite. A commitment that names neither a training topic nor a library exercise needs “I prefer …” or a restatement. A remark that happens to name a training topic can still be kept. **Forget** removes it.
 - **Deployment limits.** No upgrade of a populated separate database was exercised. Only an up-to-date one was checked. Swap and hibernation are outside `STORAGE_DIR`. A disconnected database failed at once in the test and a frozen one after 3 seconds. By its settings an established connection can take up to about 20 seconds.
 - **Local environment.** Desktop Docker access and Buildx work since 2026-12-26. Other containers named `observability-*` belong to the owner and are not part of PowerAgent.
@@ -336,8 +348,8 @@ The development build uses digest-pinned images. Verified versions were Node 22.
 | Start and stop | `scripts/start` (`--build` after a code change) and `scripts/stop`. Start prints the addresses, certificate fingerprint and model status, or one reason for refusing. |
 | Check HTTPS | `curl --cacert .private/root.crt https://localhost:8443/api/health` returns status ok. |
 | Deployment checks | `scripts/test-deployment` runs the Phase 19 checks in a disposable project in about three minutes. |
-| Automated checks | `scripts/test-db` checks populated upgrades through schema 14, row security, revisions, precision and copy safeguards. `scripts/smoke` checks authentication, setup, profile edits, the exercise library, training periods, manual workouts, manual body tracking and nutrition, source corrections, deletion, retries and isolation over HTTPS and recreates the disposable installation. It also exercises import review, restart, rollback and replay, the A11–A12 analytics services, the A15–A16 search checks and the [Chat](../tests/chat_checks.py) and [memory checks](../tests/memory_checks.py) including recovery, forgetting, rebuilding search and isolation after restart. `PYTHONPATH=backend python3 tests/training_math_checks.py` runs the 24 calculation checks on the host and `tests/search_text_checks.py` the five search wording checks. `tests/preview_checks.py` runs the nine parser checks. `PYTHONPATH=backend python3 tests/chat_date_checks.py` checks the Dec 24 and Nov 30 calendar examples and experiment windows. `scripts/rebuild-search` rebuilds the meaning index of a running installation. For the frontend build and twenty-three jsdom tests run `npm ci --no-audit && npm test` in [frontend](../frontend/) with Node 22 (also passed locally with Node 22.24.0 and 22.22.2). The desktop's system Node 18 cannot load the jsdom dependency. |
-| Bounded frontend tests | In [frontend](../frontend/) with Node 22: `systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 npm test`. Passed 23/23 in about 25 seconds. |
+| Automated checks | `scripts/test-db` checks populated upgrades through schema 14, row security, revisions, precision and copy safeguards. `scripts/smoke` checks authentication, setup, profile edits, the exercise library, training periods, manual workouts, manual body tracking and nutrition, source corrections, deletion, retries and isolation over HTTPS and recreates the disposable installation. It also exercises import review, restart, rollback and replay, the A11–A12 analytics services, the A15–A16 search checks and the [Chat](../tests/chat_checks.py) and [memory checks](../tests/memory_checks.py) including recovery, forgetting, rebuilding search and isolation after restart. `PYTHONPATH=backend python3 tests/training_math_checks.py` runs the 25 calculation checks on the host and `tests/search_text_checks.py` the five search wording checks. `tests/preview_checks.py` runs the fifteen parser checks. `PYTHONPATH=backend python3 tests/chat_date_checks.py` checks the Dec 24 and Nov 30 calendar examples and experiment windows. `scripts/rebuild-search` rebuilds the meaning index of a running installation. For the frontend build and twenty-five jsdom tests run `npm ci --no-audit && npm test` in [frontend](../frontend/) with Node 22 (also passed locally with Node 22.24.0 and 22.22.2). The desktop's system Node 18 cannot load the jsdom dependency. |
+| Bounded frontend tests | In [frontend](../frontend/) with Node 22: `systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 npm test`. Passed 25/25 in about 25 seconds. |
 | Live model trials | `POWERAGENT_CHECK_MODELS=1 POWERAGENT_TEST_CHAT_MODEL=qwen3:4b scripts/smoke` downloads the models into a disposable volume and removes them afterwards. |
 | Docker group | If the socket is denied, prefix a command with `sg docker -c '…'`. |
 | Initialize or migrate storage | For empty storage run `docker compose build api`, `docker compose up -d --wait db`, then `scripts/migrate` and `scripts/start`. For populated installations follow the [upgrade steps](../README.md#schema-upgrades) with writers stopped and `scripts/migrate --verified-copy "$copy"`. Follow the [manual copy requirement](05-running-and-validating-the-application/Deployment-and-Privacy.md#moving-the-database-or-upgrading-the-application) for existing user data. |
@@ -349,16 +361,65 @@ The development build uses digest-pinned images. Verified versions were Node 22.
 
 | Handoff item | Latest update |
 | --- | --- |
-| Session | 2026-12-26 · Phase 20 on base `cb12790`, committed as `130c587`. All test histories were synthetic. |
-| Verdict | Not release ready. Every check that can run without the Mac passed. The [open checks](#open-before-release) remain. |
-| Importer | [Parsing](../backend/poweragent/imports/workouts.py), [dated labels](../backend/poweragent/imports/text.py), [duplicate and correction decisions](../backend/poweragent/imports/plan.py) and [durations](../backend/poweragent/imports/write.py). |
-| Chat | [Automatic memories](../backend/poweragent/chat/memory.py) and their callers. No prompt or model setting changed. |
-| Interface | [Import receipt](../frontend/src/imports/review.tsx) and [saved durations](../frontend/src/records/manual-workout.tsx). |
-| Tests | New [importer challenges](../tests/import_challenge_checks.py) in smoke, including a restart. Extended [memory](../tests/memory_checks.py), [parser](../tests/preview_checks.py) and [interface](../frontend/tests/shell.test.mjs) checks. |
-| Results | [Phase 20 release results](#phase-20-release-results). |
-| Not done | Anything on the Mac. The intact personal log on this build. A fresh Ubuntu reboot, last done in Phase 19. |
-| Upgrade | No new migration. Existing installations need `scripts/start --build` once. The owner's desktop still has no PowerAgent installation. |
-| Next action | The owner approved the Phase 20 memory and deleted-workout choices. Install, complete the [open checks](#open-before-release) from the Mac, and record them here. |
+| Session | 2026-12-26 · Final review of the whole application on base `f1e298e`, then the changes from the [owner's answers](#owner-answers). Uncommitted. All data was synthetic. |
+| Verdict | Not release ready. The [open checks](#open-before-release) on the Mac and with the personal log remain. |
+| Changed | See the [final review](#final-review) and [owner answers](#owner-answers) for each change, its files and its check. The specifications for import, dates, effort, scope, experience and evaluation were updated together. |
+| Not done | Live model trials on this code. Anything on the Mac. The intact personal log. A fresh Ubuntu reboot. |
+| Upgrade | No new migration. Existing installations need `scripts/start --build` once. No PowerAgent installation existed on the desktop during the review. |
+| Next action | The owner reviews and commits the changes, then asks for synthetic files for a first manual test. Do not create them before that request. Then install, complete the [open checks](#open-before-release) from the Mac, and record them here. |
+
+### Final review
+
+The specifications, backend, frontend, scripts and Compose files were reviewed. Suspected defects were reproduced over HTTPS in a disposable project. Chromium then drove Trends, a workout correction, an import preview and Chat at 1280 × 900 and 390 × 844. Model services were stopped or simulated.
+
+| Corrected | Where | Check |
+| --- | --- | --- |
+| Correcting a set from 5 to 8 reps, or restoring its reps, left the old full-rep count in volume and records. | [Form](../frontend/src/records/manual-workout.tsx), [source editor](../backend/poweragent/records/source_editor.py) | [Interface](../frontend/tests/shell.test.mjs), [source](../tests/source_checks.py) |
+| Edits made after a lost save response were dropped while the app reported a save, for workouts, periods and assignments. | Form, [periods](../frontend/src/training/training-periods.tsx) | Interface, for workouts |
+| A pair such as “Curl + Pushdown” inside a superset split the group, and the import could not be saved. | [Workout parsing](../backend/poweragent/imports/workouts.py) | [Parser](../tests/preview_checks.py), [challenges](../tests/import_challenge_checks.py) |
+| An unloaded plank or hang under “Time:” was saved as cardio. | Workout parsing | Parser |
+| A three-digit year was accepted on import, so `1/2/202` became the year 202. | [Inventory](../backend/poweragent/imports/text.py) | Parser |
+| Nutrition and measurement charts started at the first weigh-in, called it the first matching record and counted those days. | [Analytics](../backend/poweragent/analytics/services.py), [Trends](../frontend/src/trends/trends.tsx), [Chat](../backend/poweragent/chat/evidence.py) | [Analytics](../tests/analytics_checks.py), [Chat](../tests/chat_checks.py) |
+| Last 12 months in the saved-record list began one day before the same range in Trends and Chat. | Source editor | Source |
+| Repeating a deletion after a lost response reported the record as unavailable. | Source editor | Source |
+| Entering 150.0 g over a saved 150 g asked to replace the day. | [Body entry](../backend/poweragent/records/body_entry.py) | [Body](../tests/body_checks.py) |
+| Pasted text with a NUL character reported the database as unavailable. | [API](../backend/poweragent/api.py) | Body |
+| The annual view failed on year 1, which a date field can report while a year is typed. | [Calculations](../backend/poweragent/analytics/training_math.py) | [Calculation](../tests/training_math_checks.py) |
+
+The workout review also says “1 result” instead of “1 results”.
+
+| Suite | Unmodified `f1e298e` | Final code |
+| --- | --- | --- |
+| `scripts/smoke` with controlled model replies | Passed | Passed |
+| `scripts/test-db` | Passed | Passed |
+| `scripts/test-deployment` | Passed | Passed |
+| Host checks | Not run separately | Calculation 25, wording 5, calendar 5 and parser 12 passed |
+| Bounded frontend tests | 23/23 passed | 24/24 passed |
+
+Two earlier smoke runs on the edited code failed. One used a new test fixture that added a unit question. The other caught Chat calling the body service with its old query type, which stopped answers such as “Current weight?”. Both were corrected before the final run.
+
+#### Owner answers
+
+On 2026-12-26 the owner answered the four questions from this review. The changes are uncommitted, on top of the fixes above. See [the decisions](#4-established-implementation-decisions).
+
+| Decision | Where | Check |
+| --- | --- | --- |
+| The selected tab decides the type of a file that has dates but no heading. | [Inventory](../backend/poweragent/imports/text.py) | [Parser](../tests/preview_checks.py), [challenges](../tests/import_challenge_checks.py) |
+| A mistyped year leads to a suggested date from context, for manual review. | Inventory, [review](../backend/poweragent/imports/plan.py), [date rules](../backend/poweragent/accounts/profiles.py), [date field](../frontend/src/date-field.tsx) | Parser, challenges, [body](../tests/body_checks.py), [interface](../frontend/tests/shell.test.mjs) |
+| RPE and RIR are read from workout text and saved only after confirmation. | [Effort](../backend/poweragent/imports/effort.py), [workout parsing](../backend/poweragent/imports/workouts.py), review | Parser, challenges, interface |
+| The agent choices in section 4 are accepted. | No code change | |
+
+| Suite | Result on the final code |
+| --- | --- |
+| `scripts/smoke` with controlled model replies | Passed |
+| `scripts/test-db` | Passed |
+| `scripts/test-deployment` | Passed |
+| Host checks | Calculation 25, wording 5, calendar 5 and parser 15 passed |
+| Bounded frontend tests | 25/25 passed |
+| Chromium, 1280 × 900 | Imported four workouts with two mistyped years and three kinds of rating, and an unlabeled weight list with one mistyped year. Saved both. Used the suggested year in the Bodyweight and Workouts forms. |
+| Chromium, 390 × 844 | Used the suggested year in both forms. Uploading the weight list again reported it unchanged. |
+
+Earlier smoke runs failed on mistakes in the new test fixtures: creating a second “Bench press” beside the built-in one, expecting an adjusted estimate from a single, and overlooking the signup weigh-in. No application code changed because of them, and `scripts/test-db` and `scripts/test-deployment` ran on the final application code. Live models, the Mac and the intact personal log were not checked.
 
 ### Phase 20 release results
 

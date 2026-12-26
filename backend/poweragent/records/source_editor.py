@@ -1,5 +1,6 @@
 """Read, correct, restore and permanently delete individual training records."""
 from datetime import date
+from decimal import Decimal
 from hashlib import sha256
 from hmac import digest
 import json
@@ -16,10 +17,10 @@ from poweragent.training.periods import (
     DateReview, RECORD_TABLES, TOKEN, WorkoutDraft, apply_boundaries, assign_workout, check_plan, permitted,
     prior_result, remember, require_row, revision_check, rows, with_token, workout_plan,
 )
-from poweragent.accounts.profiles import CalendarDate, Input, Length, LongText, ShortText, latest_candidates, latest_reading, weigh_ins_on
+from poweragent.accounts.profiles import Input, Length, LongText, RecordedDate, ShortText, latest_candidates, latest_reading, weigh_ins_on
 from poweragent.records.source_history import REVISION_KEYS, capture
 from poweragent.records.workout_entry import (
-    UNPROGRAMMED, WorkoutEntry, editable_workout, encode, issue, normalize_entries, shared_sessions, workout_record,
+    UNPROGRAMMED, WorkoutEntry, counted_reps, editable_workout, encode, issue, normalize_entries, shared_sessions, workout_record,
 )
 
 router = APIRouter(prefix="/api/sources")
@@ -28,7 +29,7 @@ TABLES = {"workouts": "workouts", **RECORD_TABLES}
 
 
 class MeasurementCorrection(Input):
-    logged_on: CalendarDate
+    logged_on: RecordedDate
     site: ShortText
     measurement: Length
     side: Literal["left", "right", "both"] | None = None
@@ -133,7 +134,7 @@ def source_list(kind: Kind, account: Owner, expected: ExpectedAccount,
         "measurements": "site || ' · ' || measurement || ' ' || unit || coalesce(' · ' || side,'')",
         "nutrition": "coalesce(supplied_kcal,estimated_kcal) || ' kcal' || CASE WHEN supplied_kcal IS NULL THEN ' · Estimated' ELSE '' END",
     }[kind]
-    start = {"all": "'-infinity'::date", "28": "current_date - 27", "year": "(current_date - interval '12 months')::date"}[span]
+    start = {"all": "'-infinity'::date", "28": "current_date - 27", "year": "(current_date - interval '12 months')::date + 1"}[span]
     finish = "'infinity'::date" if span == "all" else "current_date"
     results = rows(account, f"""
         SELECT id,logged_on,{label} AS label FROM {TABLES[kind]}
@@ -188,6 +189,11 @@ def restored_values(account, kind, key, change, current):
         issue("restore", "Choose an individual recorded value.")
     if field not in before and field not in target:
         issue("restore", "This revision has no such value.")
+    if field in {"reps", "outcome"} and "full_reps" in target:
+        reps = None if target.get("reps") is None else Decimal(target["reps"])
+        if target["full_reps"] == counted_reps(reps, target.get("outcome")):
+            # The counted reps came from the value being replaced. Count the restored result again.
+            del target["full_reps"]
     target[field] = before.get(field)
     if kind == "workouts" and target is current and field == "block_id":
         current["assignment"] = before["assignment"]
@@ -500,6 +506,10 @@ def save(kind: Kind, key: UUID, data: Confirmation, account: Owner, expected: Ex
     today = permitted(account, expected, lock=True)
     operation = f"source-{kind}"
     if prior := prior_result(account, data.submission_id, operation):
+        if prior == {"deleted": True}:
+            if data.draft.action != "delete":
+                raise HTTPException(409, "This submission already belongs to a different change.")
+            return prior
         if prior["id"] != str(key):
             raise HTTPException(409, "This submission belongs to a different source.")
         return prior
@@ -512,7 +522,8 @@ def save(kind: Kind, key: UUID, data: Confirmation, account: Owner, expected: Ex
             original = {**original, "logged_on": row["original_logged_on"].isoformat()}
         delete_source(account, kind, key, original, plan["source"])
         apply_order(account, plan["ordering"])
-        return {"deleted": True}
+        # Keep only the outcome for a retry. The deleted record's ID is not retained.
+        return remember(account, data.submission_id, operation, {"deleted": True})
     capture(account, kind, key, row["revision"], plan["before"], data.draft.action)
     if kind == "workouts":
         apply_workout(account, row, plan)

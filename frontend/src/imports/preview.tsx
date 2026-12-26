@@ -7,7 +7,7 @@ type Kind = "workouts" | "nutrition" | "bodyweight" | "measurements";
 type Quantity = { value: string; unit: string | null; approximate?: boolean; side?: string };
 type Load = Partial<Quantity> & { kind: string; label?: string; meaning?: string; original?: string; basis?: string };
 type Result = { position: number; round?: number; load: Load; duration?: Quantity; full_reps?: number;
-  original_result?: string; outcome?: string; pending_result?: boolean };
+  original_result?: string; outcome?: string; pending_result?: boolean; rpe?: string };
 type Activity = { id: string; label: string; kind: string; group?: string; group_kind?: string;
   duration?: Quantity; distance?: Quantity; notes?: string; skipped?: boolean; sets: Result[] };
 export type RecordPreview = { id: string; logged_on: string | null; original_date?: string; date_precision?: string; year_inferred?: boolean;
@@ -19,7 +19,7 @@ type Passage = { id: string; line: number; column: number; excerpt: string; disp
   reason?: string; adjacent?: string[] };
 export type PreviewQuestion = { id: string; key?: string; code: string; message: string; sources?: string[]; record?: string;
   target?: { round?: number; result?: string; records?: string[] }; proposed?: { value?: string; load?: string;
-  unit?: string; reported_reps?: string; outcome?: string; full_reps?: number } };
+  unit?: string; rpe?: string; reported_reps?: string; outcome?: string; full_reps?: number } };
 export type Preview = { records: RecordPreview[]; questions: PreviewQuestion[]; passages: Passage[];
   fallback?: { unit: string; basis: string }; coverage: { lines: number; passages: number;
     counts: Record<string, number> } };
@@ -77,6 +77,7 @@ export function RecordDetails({ record }: { record: RecordPreview }) {
         {set.pending_result ? " · Result pending review" : set.duration ? ` · ${formatQuantity(set.duration)}` :
           set.original_result ? ` · ${set.original_result} reported` : " · Reps unknown"}
         {set.outcome && !set.pending_result && ` · ${set.outcome}`}
+        {set.rpe && ` · RPE ${set.rpe}`}
       </li>)}</ol>}
     </div>)}
   </>;
@@ -153,6 +154,7 @@ function PreviewReport({ preview, kindLabel, suggest, suggestions }: { preview: 
           {question.proposed && <p>Proposed · {[
             question.proposed.value ?? question.proposed.load, question.proposed.unit,
             question.proposed.reported_reps && `× ${question.proposed.reported_reps}`,
+            question.proposed.rpe && `RPE ${question.proposed.rpe}`,
             question.proposed.outcome, question.proposed.full_reps != null && `${question.proposed.full_reps} full reps`,
           ].filter(Boolean).join(" ")}</p>}
           {["continuation", "contradictory_result", "substitution"].includes(question.code) && interpretation(question.key ?? question.id)}

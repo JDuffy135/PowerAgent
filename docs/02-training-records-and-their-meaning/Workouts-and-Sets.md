@@ -94,7 +94,7 @@ Unlabeled sets count as working sets for [default volume](../04-analysis-and-con
 
 Use **RPE** as the only structured effort measure. Accept values from **0 through 10**, including decimals, ordered ranges, and bounds such as `<5`. Preserve a stated approximation such as `~8` separately from an exact 8. Validate each endpoint and require the expression to cover at least one possible rating. Keep out-of-range or malformed expressions in the source without silently clamping or converting them. Ask for clarification only when the interpretation would materially affect the record. A bound preserves what the lifter could judge without assigning a more precise number. Keep a prescribed target in context and populate the set's RPE only from an assessment of the work performed.
 
-When a note reports reps in reserve (RIR), use the lifter's convention `RPE = 10 − RIR`. Preserve the source wording for inspection without storing a second effort field. Apply the assessment only to the indicated sets.
+When a note reports reps in reserve (RIR), use the lifter's convention `RPE = 10 − RIR`. Preserve the source wording for inspection without storing a second effort field. Apply the assessment only to the indicated sets. An import proposes every rating it finds and saves none without [confirmation](../03-data-entry-and-integrity/Entry-Import-and-Review.md#what-warrants-review).
 
 | Report | RPE recorded | Interpretation |
 | --- | --- | --- |

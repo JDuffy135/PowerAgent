@@ -109,6 +109,8 @@ When correcting a metric input on an imperial screen, expose the original unit a
 
 ## Dates and validation
 
+Refuse a recorded date outside 1900–2099 and name the likely date, the latest occurrence of the same month and day. The person chooses it or enters another. Forms offer it as soon as the date field is left.
+
 The MVP has no per-account time zone setting or travel adjustment. Use the host's local calendar date consistently for “today,” age, and block status.
 
 Keep the user's logged calendar date separate from when a record was imported, corrected, or saved. Only the proposed date of a newly opened manual workout form uses a 4 AM host-local boundary. An explicit date always wins. A session that crosses midnight retains its logged date. Derive [time of day](../02-training-records-and-their-meaning/Workouts-and-Sets.md#time-of-day) from the start, then the end if the start is unknown. An elapsed duration cannot establish a clock time.

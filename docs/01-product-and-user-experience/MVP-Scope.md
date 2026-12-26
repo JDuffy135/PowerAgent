@@ -28,7 +28,7 @@ The first release succeeds when the lifter can bring in years of records, inspec
 
 Upload offers **Workouts, Nutrition, Bodyweight, and Limb Measurements**. Each tab supports a single-record form with deterministic validation and a plain-text upload ranging from one entry to years of history.
 
-**The selected tab controls extraction.** A user can submit the same mixed file on different tabs without splitting or rewriting it. Extract, review, and save only records of the selected type. Ignore unrelated sections without prompting about them. Preserve the original wording of relevant notes, including incidental mentions of other data, without extracting those mentions into other record types.
+**The selected tab controls extraction.** A user can submit the same mixed file on different tabs without splitting or rewriting it. Extract, review, and save only records of the selected type. Ignore unrelated sections without prompting about them. Preserve the original wording of relevant notes, including incidental mentions of other data, without extracting those mentions into other record types. In a file without section headings, the tab names the type of its dated entries.
 
 | Tab | Minimum record and required behavior |
 | --- | --- |

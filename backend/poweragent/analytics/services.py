@@ -15,7 +15,7 @@ from pydantic import Field
 from poweragent.analytics import training_math as tm
 from poweragent.accounts.auth import ExpectedAccount, Owner
 from poweragent.training.exercises import EMPTY_MUSCLES, Muscle, Role
-from poweragent.training.periods import Input, Scope, period_rows, permitted, require_row, rows, state
+from poweragent.training.periods import Input, RECORD_TABLES, Scope, period_rows, permitted, require_row, rows, state
 from poweragent.accounts.profiles import CalendarDate, latest_reading
 from poweragent.core.units import METRIC, display_quantity
 
@@ -56,6 +56,11 @@ class Dates(Input):
     block_id: UUID | None = None
     phase_id: UUID | None = None
     scope: Scope = "assigned"
+
+
+class BodyQuery(Dates):
+    # Which records set the start when no first date is chosen.
+    kind: Literal["bodyweight", "measurements", "nutrition"] | None = None
 
 
 class Selection(SetFilters, Dates):
@@ -770,16 +775,15 @@ def body_context(history, first, last):
 
 
 @router.get("/body")
-def body(query: Annotated[Dates, Query()], account: Owner, expected: ExpectedAccount):
+def body(query: Annotated[BodyQuery, Query()], account: Owner, expected: ExpectedAccount):
     today = permitted(account, expected)
     history = History(account, today, [])
     period = Period(history, query)
     if period.first is None:
-        period.bounds(account.db.execute("""
-            SELECT min(day) FROM (SELECT min(logged_on) AS day FROM weigh_ins WHERE user_id=%(owner)s
-                UNION ALL SELECT min(logged_on) FROM circumferences WHERE user_id=%(owner)s
-                UNION ALL SELECT min(logged_on) FROM nutrition WHERE user_id=%(owner)s) records
-        """, {"owner": account.user_id}).fetchone()[0])
+        found = [account.db.execute(f"SELECT min(logged_on) FROM {table} WHERE user_id=%s",
+                                    (account.user_id,)).fetchone()[0]
+                 for kind, table in RECORD_TABLES.items() if query.kind in {None, kind}]
+        period.bounds(min(filter(None, found), default=None))
     # Body records have no block membership, so a block contributes its dates only.
     period.scope = "calendar"
     return respond({"today": today, "display_units": history.system, "period": period.describe(history),

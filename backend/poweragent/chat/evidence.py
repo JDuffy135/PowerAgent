@@ -223,7 +223,7 @@ class Evidence:
 
     def body_read(self, tool):
         for filters in self.plan.get("body_ranges", [self.filters]):
-            data = self.query("body", a.Dates, a.body, **only(filters, a.Dates))
+            data = self.query("body", a.BodyQuery, a.body, **{**only(filters, a.Dates), "kind": tool})
             self.period(data["period"])
             if tool == "bodyweight" and not self.plan.get("source") and not set(filters).intersection(
                     {"first", "block_id", "phase_id"}) and filters.get("last") == str(self.anchor):
@@ -525,7 +525,7 @@ def read(e, vectors=None, extra=None):
         else:
             e.notes(vectors)
     if extra == "body" and tool not in BODY:
-        data = e.query("body", a.Dates, a.body, **only(filters, a.Dates))
+        data = e.query("body", a.BodyQuery, a.body, **only(filters, a.Dates))
         for kind in ("nutrition", "bodyweight"):
             e.body(data, kind, context=True)
     if plan["investigate"] and tool in ("compare", "annual", "strength") and not plan.get("source"):

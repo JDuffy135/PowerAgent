@@ -5,7 +5,7 @@ depend on the scale of a stored decimal. Each function reports the sets it used 
 reason for every set it left out.
 """
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 from fractions import Fraction
 import re
 
@@ -491,6 +491,8 @@ def change(earlier, later):
 # Annual progress
 
 def rolling_year(through):
+    if through.year == 1:
+        return date.min, through
     try:
         previous = through.replace(year=through.year - 1)
     except ValueError:  # February 29

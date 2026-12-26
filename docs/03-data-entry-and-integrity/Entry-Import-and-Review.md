@@ -26,6 +26,8 @@ The signed-in account owns the upload, its review decisions, and any resulting r
 
 For example, the June 17 workout note mentions 150.6 lb. Workouts retains the note. Bodyweight ignores the mention even though both the date and weight are present.
 
+When a file has no section heading, the selected tab names its type. “Jan 1, 2026: 191 lb” is a weigh-in on Bodyweight. This applies when at least one line reads as an entry of that type. Other dated lines are then reported as unrecognized. If the file also holds workouts, take only the lines that read as the selected type. A heading, an inline label such as `Nutrition:` or lifting results still decide over the tab.
+
 ## Reading a text file
 
 1. **Identify relevant entries.** Inventory nonblank passages independently of successful parsing, including unexpected lines and text between headings. Use headings, units, dates, and surrounding text to establish context. Keep the source passage for each entry. File order may differ from workout chronology.
@@ -103,6 +105,7 @@ The owner identified a date error in each pair of rides labeled April 19 and Jul
 | Example | Expected handling |
 | --- | --- |
 | Late 2025 entries in a file titled “Lifting 2026” | Preserve explicitly supplied years. Give an undated year to a session from the nearest dated session in the file, and label it as taken from nearby dates. Ask when the neighbors disagree, the gap exceeds 120 days, the result falls in the future, or the title names a year the file does not contain. A title alone sets the year only if the sessions do not cross New Year. |
+| `12/5/0202` among December 2026 sessions, or `2006`, `2025` or `2062` where the sessions on both sides are from 2026 | Suggest the same month and day in the year that fits the nearest dated entries, never in the future, and show why. Save nothing until the lifter accepts it, enters another date or keeps the date as written. An impossible year cannot be kept. With no other dated entry, suggest the latest date it could be. Question a valid year only when the date is in the future, or when it is more than 120 days from close neighbors on both sides and the suggested year is not. Make the same suggestion where a missing year has to be asked about. |
 | `BENCH PRESS (185) / TRICEP EXTENSIONS (60)` with `5/18` | Read each load with the exercise written beside it. Bench has 185 lb and the extensions have 60 lb. Never move a load to the other member. If only one member lists a load, leave the other without one. |
 | Nov 16 bench header `225x1, 210x1, 190x3` and five rep results | Read three sets at 190 from the combined evidence. The planned 235 lb press and 275 lb unrack are not completed presses. |
 | Mar 16 bench `90KGx1, 82.5Gx4` | Suggest 82.5 kg and show why the unit needs confirmation. Treat the 100 kg single mentioned only in the note as a separate proposal. |
@@ -113,6 +116,7 @@ The owner identified a date error in each pair of rides labeled April 19 and Jul
 | `WEIGHTED PULLUPS (45)` or weighted dips | Treat a listed weight as added load by default. With the owner’s lb fallback, 45 means 45 lb added. Honor a stated metric unit or contrary explicit convention. |
 | Finger extensions with four sets of 25 and one fixed resistance | Keep the sets without requesting a load. Preserve machine levels and band labels without inventing physical weights. |
 | Dec 15 note stating all deadlift attempts used straps | Mark the deadlift sets as strapped, including the misses. Leave belt use unknown unless the source establishes it. A mention of equipment on one set alone applies only to that set. |
+| `Last set was 1 maybe 2 RIR`, `5 @8`, or `RPE: 8, 8.5, 9` under an exercise | Propose the [rating](../02-training-records-and-their-meaning/Workouts-and-Sets.md#set-purpose-and-perceived-effort) for the sets the text names and show the original words. Save it only after confirmation. If the text names no set, ask which. Skipping keeps the note and leaves the sets unrated. Targets, denials, ratings from another day and invalid values raise no question. |
 | Informal spelling, an unknown bike distance, or a missing optional RPE | Preserve the note or unknown value without interrupting review. A valid omission needs no guessed replacement. |
 
 Keep absent purpose, RPE, and equipment answers blank. Preserve approximate, out-of-range, or malformed ratings under the [effort rules](../02-training-records-and-their-meaning/Workouts-and-Sets.md#set-purpose-and-perceived-effort). [Analytics defaults](../04-analysis-and-conversation/Training-Analytics.md#volume-and-effort) apply when results are read. Never insert an assumed effort into the imported record or add reps to reflect how many more the lifter might have performed.

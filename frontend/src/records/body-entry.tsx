@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { accountRequest, AccountRequestError } from "../account-api";
+import { DateField } from "../date-field";
 
 export type BodyKind = "bodyweight" | "measurements" | "nutrition";
 export const bodyKinds = ["bodyweight", "measurements", "nutrition"] as const;
@@ -194,7 +195,7 @@ function BodyForm({ kind, username, options, signal, dirty, saved, refresh, relo
     </section> : <form onSubmit={preview} onChange={change}>
       <fieldset disabled={busy}>
         <legend>{kind === "bodyweight" ? "Weigh-in" : kind === "measurements" ? "Circumference" : "Daily nutrition"}</legend>
-        <label>Date<input type="date" required value={date} onChange={event => setDate(event.target.value)} /></label>
+        <DateField label="Date" required today={options.today} past value={date} onChange={event => setDate(event.target.value)} />
         {kind === "bodyweight" && <>
           <ReadingFields label="Weight" reading={first} onChange={setFirst} bodyweight />
           <label>Time (optional)<input type="time" step="1" value={time} onChange={event => setTime(event.target.value)} /></label>

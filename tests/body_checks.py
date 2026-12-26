@@ -88,6 +88,12 @@ def verify_body_entry(request, host, sql, other):
     confirm(supplied, replacement, replace=True, status=409)
     repeat = api("preview", supplied)
     assert not repeat["requires_replacement"]
+    assert not api("preview", dict(supplied, protein_g="150.0"))["requires_replacement"]
+    # A mistyped year is refused with the likely date instead of being saved.
+    refused = api("preview", dict(supplied, logged_on="0202" + yesterday[4:]), 422)
+    assert refused["detail"]["field"] == "logged_on" and yesterday in refused["detail"]["message"], refused
+    unsaved = dict(supplied, notes="Synthetic\x00note")
+    confirm(unsaved, api("preview", unsaved), status=422, replace=True)
     confirm(supplied, repeat)
     assert sql(f"SELECT count(*) || ':' || sum(supplied_kcal) FROM nutrition WHERE user_id={owner}") == "1:2200"
     assert sql(f"SELECT previous->>'estimated_kcal' FROM nutrition_revisions WHERE user_id={owner}") == "2140"

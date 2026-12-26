@@ -16,7 +16,7 @@ from poweragent.training.periods import (
     expanded, period_rows, permitted, prior_result, remember, require_row, rows,
     suggest_membership, with_token,
 )
-from poweragent.accounts.profiles import CalendarDate
+from poweragent.accounts.profiles import RecordedDate
 
 router = APIRouter(prefix="/api/workouts")
 Note = Annotated[str, StringConstraints(max_length=20000)]
@@ -94,7 +94,7 @@ class Group(Input):
 
 
 class WorkoutEntry(Program):
-    logged_on: CalendarDate
+    logged_on: RecordedDate
     approximate_date: StrictBool = False
     started_at: ClockTime | None = None
     ended_at: ClockTime | None = None
@@ -193,6 +193,14 @@ def set_evidence(set_):
     )) or bool(set_.notes and set_.notes.strip())
 
 
+def counted_reps(reps, outcome):
+    """Full reps that follow from a reported result alone. None means they need confirmation."""
+    if reps is not None and (outcome not in {"partial", "skipped", "unknown"} or
+                             outcome == "partial" and reps != int(reps)):
+        return int(reps)
+    return 0 if outcome == "missed" else None
+
+
 def normalized_set(set_, identity, kind, path, grouped):
     rpe, rpe_kind, rpe_end = rating(set_.rpe, path + ".rpe")
     if set_.duration is not None and not DURATION.fullmatch(set_.duration):
@@ -210,10 +218,8 @@ def normalized_set(set_, identity, kind, path, grouped):
         if whole > 2147483647:
             issue(path + ".reps", "The rep count is too large.")
         fraction = set_.reps - whole or None
-        if full is None and set_.outcome not in {"partial", "skipped", "unknown"}:
-            full = whole
-        if set_.outcome == "partial" and fraction is not None and full is None:
-            full = whole
+    if full is None:
+        full = counted_reps(set_.reps, set_.outcome)
     if set_.outcome in {"skipped", "unknown"} and (
         full is not None or set_.duration is not None or set_.distance is not None
         or (set_.outcome == "skipped" and set_.reps is not None)
@@ -221,8 +227,6 @@ def normalized_set(set_, identity, kind, path, grouped):
         issue(path + ".outcome", "Use original result text for an unconfirmed result, or choose the confirmed outcome.")
     if set_.outcome == "unknown":
         fraction = None
-    if set_.outcome == "missed" and full is None:
-        full = 0
     partial = (True if set_.outcome == "partial" or fraction is not None else
                False if set_.outcome == "completed" or (set_.reps is not None and set_.outcome != "unknown") else None)
     missed = True if set_.outcome == "missed" else False if set_.outcome in {"completed", "partial"} else None

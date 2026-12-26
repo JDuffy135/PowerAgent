@@ -14,7 +14,7 @@ from poweragent.training.exercises import preferences
 from poweragent.chat.dates import BLOCKS, dates, recent, rolling
 
 CHARTS = {"training": analytics.TrainingQuery, "strength": analytics.StrengthQuery,
-          "body": analytics.Dates, "annual": analytics.AnnualQuery, "compare": analytics.CompareQuery}
+          "body": analytics.BodyQuery, "annual": analytics.AnnualQuery, "compare": analytics.CompareQuery}
 BODY = {"nutrition": r"nutrition|kcal|calories|calorie|macros?|protein|carbs?|carbohydrate|fat intake",
         "bodyweight": r"body ?weight|weigh[- ]?ins?|weigh|weight now|current weight|my weight|latest weight",
         "measurements": r"circumference|measurements?|arm size|waist"}
@@ -62,6 +62,7 @@ def chart(account, ref):
                     p.split(":")[1] for p in filters.get("period", []) if p.startswith(kind + ":")]:
                 require_row(period_rows(account, kind + "s"), UUID(key), "Period")
         filters.pop("include_sets", None)
+        filters.pop("kind", None)  # The attachment names its record type.
         queries.append(filters)
     result = {"tool": service, "filters": queries[0], "measure": ref.measure}
     if service == "body":

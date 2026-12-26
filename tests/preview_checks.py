@@ -210,6 +210,38 @@ Reps: 25,25,25,25
         reading, = self.parse(GYM_LOG, "measurements")["records"]
         self.assertEqual((reading["logged_on"], reading["readings"][0]["unit"]), ("2024-01-14", "in"))
 
+    def test_a_pair_inside_a_superset(self):
+        """One group keeps its written order. It was split into two before, and the save was refused."""
+        out = self.parse("""2024-05-01 Practice
+Superset:
+Bench press (100 lb)
+Reps: 5,5
+Curl (50 lb) + Pushdown (60 lb)
+Reps: 10/12, 9/11
+Lateral raise (20 lb)
+Reps: 15,15
+End superset
+Row (90 lb) + Pullover (40 lb)
+Reps: 8/9
+""")
+        activities = out["records"][0]["activities"]
+        self.assertEqual([a["label"] for a in activities],
+                         ["Bench press", "Curl", "Pushdown", "Lateral raise", "Row", "Pullover"])
+        self.assertEqual(len({a["group"] for a in activities[:4]}), 1)
+        self.assertEqual(len({a["group"] for a in activities}), 2)
+        self.assertEqual({a["group_kind"] for a in activities}, {"superset"})
+
+    def test_unloaded_holds_stay_strength_work(self):
+        out = self.parse("2024-05-01 Practice\nPlank\nTime: 1:30, 60 s\nBike\nTime: 24:15")
+        plank, bike = out["records"][0]["activities"]
+        self.assertEqual((plank["kind"], [s["duration"]["value"] for s in plank["sets"]]), ("exercise", ["90", "60"]))
+        self.assertEqual((bike["kind"], out["questions"]), ("cardio", []))
+
+    def test_an_impossible_year_is_asked_about(self):
+        for day in ("1/2/202", "2/30/2024", "1/2/1024"):
+            out = self.parse(f"{day} Practice\nRow (20 kg)\nReps: 5")
+            self.assertEqual((out["records"][0]["logged_on"], out["questions"][0]["code"]), (None, "workout_date"))
+
     def test_inferred_years(self):
         def years(text):
             return [r["logged_on"] and r["logged_on"][:4] for r in self.parse(text)["records"]]
@@ -277,7 +309,7 @@ Squat: 140
                 ("33x1", 3, {"load": "33"}), ("third set was really 33", 3, {"load": "33"}),
                 ("2nd set was 15 kg", 2, {"load": "15", "unit": "kg"}), ("last set was at 33 lb.", 3, {"load": "33", "unit": "lb"}),
                 # Reps, ratings, several sets or a set that isn't listed give no load to propose.
-                ("third set was 12", None, None), ("third set was 10 reps", None, None), ("last set was 1 maybe 2 RIR", None, None),
+                ("third set was 12", None, None), ("third set was 10 reps", None, None),
                 ("33x2", None, None), ("fifth set was 33", None, None), ("last set felt slow", None, None)):
             with self.subTest(line):
                 self.assertEqual(ask(line), (position, proposed))
@@ -289,6 +321,91 @@ Squat: 140
                          [("substitution", {"load": "20", "unit": "kg", "reps": "10, 9"})])
         self.assertEqual(substitute("used a different machine"), [("substitution", None)])
         self.assertEqual(substitute("elbows out instead of tucked, 20 kg for 10 last time"), [])
+
+    def test_selected_tab_names_a_file_without_headings(self):
+        def read(kind, text):
+            out = self.parse(text, kind)
+            return [r["logged_on"] for r in out["records"]], out["coverage"]["counts"]
+        days, counts = read("bodyweight", "My log\nJan 1, 2026: 191 lb\n1/8/26 190.4 lb\nJan 15, 2026: forgot\n")
+        self.assertEqual((days, counts["unrecognized"], counts["outside"]), (["2026-01-01", "2026-01-08"], 1, 1))
+        self.assertEqual(read("nutrition", "Jan 14 2026 2200 kcal\n1/15/26 150g protein 250g carbs 60g fat")[0],
+                         ["2026-01-14", "2026-01-15"])
+        self.assertEqual(read("measurements", "1/14/26\nArms both 14 in\nChest 40 in\n1/20/26 Waist 33 in")[0],
+                         ["2026-01-14", "2026-01-14", "2026-01-20"])
+        # A calorie count after a day is a quantity, not a year.
+        self.assertEqual(self.parse("Jan 14 2000 kcal", "nutrition")["records"][0]["supplied_kcal"], "2000")
+        # A file the tab cannot read still offers another tab, and workouts never become weigh-ins.
+        self.assertEqual(read("nutrition", "Jan 1, 2026: 191 lb")[1]["outside"], 1)
+        gym = "1/5/26 Practice\nBench (100)\nReps: 5\n1/6/26 171 lb\n1/7/26 Legs\nSquat (200)\nReps: 5\n1/8/26 rest day"
+        days, counts = read("bodyweight", gym)
+        self.assertEqual((days, counts["outside"], counts["unrecognized"]), (["2026-01-06"], 7, 0))
+        # A heading still decides.
+        self.assertEqual(read("bodyweight", "Workouts\nJan 1, 2024: 191 lb")[0], [])
+
+    def test_year_suggestions(self):
+        def check(*days, kind="workouts", entry="{} Push\nBench (100)\nReps: 5"):
+            out = self.parse("\n".join(entry.format(day) for day in days), kind)
+            return [(r["logged_on"], (r.get("date_check") or {}).get("reason"), (r.get("date_check") or {}).get("suggested"))
+                    for r in out["records"]]
+        clear = lambda day: (day, None, None)
+        for typed in ("12/5/0202", "0202-12-05", "Dec 5, 0202", "12/5/20226", "Dec 5 20226", "12/5/0026", "202-12-05"):
+            with self.subTest(typed):
+                self.assertEqual(check("12/1/2025", typed, "12/8/2025"),
+                                 [clear("2025-12-01"), (None, "year", "2025-12-05"), clear("2025-12-08")])
+        # A valid year that breaks a close run is questioned. A few neighbors can share the mistake.
+        self.assertEqual(check("12/1/2025", "12/5/2006", "12/8/2025")[1], ("2006-12-05", "far", "2025-12-05"))
+        self.assertEqual(check("12/29/2024", "1/2/2024", "1/4/2024", "1/8/2025")[1:3],
+                         [("2024-01-02", "far", "2025-01-02"), ("2024-01-04", "far", "2025-01-04")])
+        self.assertEqual(check("12/1/2025", "12/5/2095", "12/8/2025")[1], ("2095-12-05", "future", "2025-12-05"))
+        # Ordinary gaps, New Year and old logs stay as written.
+        for days in (("1/9/2026", "1/2/2025", "11/4/2024", "5/8/2019"), ("12/30/2024", "1/2/2025"), ("5/8/2006", "5/9/2006")):
+            self.assertTrue(all(not reason for _, reason, _ in check(*days)), days)
+        # A mistyped year never sets the year of its neighbors.
+        self.assertEqual(check("12/1/2025", "12/3", "12/5/0202", "12/6"),
+                         [clear("2025-12-01"), clear("2025-12-03"), (None, "year", "2025-12-05"), clear("2025-12-06")])
+        self.assertEqual(check("2/30/2025"), [clear(None)])
+        # Alone in a file, the latest date it could be is offered.
+        today = date.today()
+        (_, reason, found), = check(f"{today:%m/%d}/0202")
+        self.assertEqual((reason, found), ("year", today.isoformat()))
+        self.assertEqual(check("Jan 2, 2025", "Jan 9, 0205", kind="bodyweight", entry="{}: 190 lb")[1], (None, "year", "2025-01-09"))
+
+    def test_ratings(self):
+        def ask(note, sets="225x1, 205x3", reps="1,5,5,5", title="Bench press"):
+            out = self.parse(f"2024-05-06 Practice\n{title} ({sets})\nReps: {reps}\n{note}")
+            rows = [s for a in out["records"][0]["activities"] for s in a["sets"]]
+            self.assertFalse(any("rpe" in s or "noted_rpe" in s for s in rows))
+            found = []
+            for q in out["questions"]:
+                self.assertEqual(q["code"], "rpe")
+                found.append({f'{r["member"]}.{r["position"]}': r["rpe"] for r in q["ratings"]} if q.get("ratings")
+                             else (q["proposed"] or {}).get("rpe"))
+            return found
+        every = lambda value: {f"1.{n}": value for n in range(1, 5)}
+        for note, expected in (
+                ("Last set was 1 maybe 2 RIR", [{"1.4": "8–9"}]), ("less than RPE 5 on the 225 single", [{"1.1": "<5"}]),
+                ("top set RPE 8.5, backdowns RPE ~7", [{"1.1": "8.5", "1.2": "~7", "1.3": "~7", "1.4": "~7"}]),
+                ("Target RPE 8, actual RPE 9 on the top set", [{"1.1": "9"}]), ("at least 2 RIR on all sets", [every("≤8")]),
+                ("0 RIR last set", [{"1.4": "10"}]), ("Last set was tough, RPE 9", [{"1.4": "9"}]),
+                ("225x1 RPE 8 then 205s at RPE 6", [{"1.1": "8", "1.2": "6", "1.3": "6", "1.4": "6"}]),
+                ("RPE 8, 7, 7.5, 9", [{"1.1": "8", "1.2": "7", "1.3": "7.5", "1.4": "9"}]),
+                ("last set RPE 8. Last set RPE 9", [{"1.4": "8"}, {"1.4": "9"}]),
+                # The sets are unclear, so the rating is not tied to any.
+                ("RPE 8", ["8"]), ("RPE 8, 7", [None]),
+                # Not a rating of this work.
+                ("RPE 11", []), ("RPE 70% of e1RM", []), ("target RPE 7-8", []), ("last week was RPE 8", []),
+                ("wasn't RPE 9", []), ("slept 8 hours, 5 sets", [])):
+            with self.subTest(note):
+                self.assertEqual(ask("Notes: " + note), expected)
+        self.assertEqual(ask("RIR: 2, 3, 2-3, N/A"), [{"1.1": "8", "1.2": "7", "1.3": "7–8"}])
+        self.assertEqual(ask("last set was 1 maybe 2 RIR"), [{"1.4": "8–9"}])
+        self.assertEqual(ask("", reps="1 @8, 5 (2 RIR), 5, 5@RPE 9"), [{"1.1": "8", "1.2": "8", "1.4": "9"}])
+        pair = dict(title="Bench (225x2) / Row", sets="100x2", reps="5/8, 5/8")
+        self.assertEqual(ask("RPE: 8/7, 9/8", **pair), [{"1.1": "8", "2.1": "7", "1.2": "9", "2.2": "8"}])
+        self.assertEqual(ask("Notes: RPE 8 on the last set", **pair), ["8"])
+        out = self.parse("2024-05-06 Practice\nBench (100)\nReps: 5 @8\nRPE: 8\nNotes: fine")
+        item, = out["records"][0]["activities"]
+        self.assertEqual((item["notes"], item["sets"][0]["original_result"], item["sets"][0]["full_reps"]), ("fine\nRPE: 8", "5 @8", 5))
 
     def test_synthetic_scale(self):
         dates = [date(2024, 1, 1) + timedelta(days=i) for i in range(285)]

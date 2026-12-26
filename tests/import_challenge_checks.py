@@ -2,7 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
-from analytics_checks import done, lift
+from analytics_checks import done, lift, shown
 from chat_checks import ask
 from search_checks import Searcher, signup
 
@@ -94,6 +94,94 @@ Notes: loaded with 20 kg plates and a 15 kg plate each side"""
     sets = loads(c.workout("2024-05-06")["activities"][0])
     assert [reps for *_, reps in sets] == [1, 5, 5, 5, 5, 6] and [s[:2] for s in sets[:5]] == [(95.0, "kg")] + [(85.0, "kg")] * 4
     print("Continuations, substitutions, units and count conflicts passed", flush=True)
+
+
+def pair_inside_a_group(c):
+    """A pair listed inside a superset saves as part of it, also while one unit is still open."""
+    text = """2024-05-0{} Practice
+Superset:
+Bench press (100 lb)
+Reps: 5,5
+Curl (50 lb) + Pushdown (60{})
+Reps: 10/12, 9/11
+Lateral raise (20 lb)
+Reps: 15,15
+End superset"""
+    for day, unit in ((8, " lb"), (9, "G")):
+        saved = c.load(text.format(day, unit))
+        activities = c.workout(f"2024-05-0{day}")["activities"]
+        assert [a["name"] for a in activities] == ["Bench press", "Curl", "Pushdown", "Lateral raise"]
+        assert len({a["group_id"] for a in activities}) == 1 and activities[0]["group_kind"] == "superset"
+        assert [[s["full_reps"] for s in a["sets"]] for a in activities] == [[5, 5], [10, 9], [12, 11], [15, 15]]
+    assert codes(saved) == ["load_unit"]
+    c.approve(saved, answer(saved, "load_unit", "lb"))
+    assert loads(c.workout("2024-05-09")["activities"][2]) == [(60.0, "lb", 12), (60.0, "lb", 11)]
+    print("A pair inside a superset kept one group through deferral and approval", flush=True)
+
+
+def effort_ratings(c):
+    """A rating in the text reaches a set only after confirmation, also when it is approved later."""
+    text = """2024-06-0{} Practice
+Hatfield press (225x1, 205x2)
+Reps: 1,5,5
+Notes: {}"""
+    def effort(day):
+        return [s["rpe_input"] for s in c.workout(f"2024-06-0{day}")["activities"][0]["sets"]]
+    ready = c.matched(c.start(text.format(1, "top set RPE 8, last set 1 maybe 2 RIR")))
+    q, = ready["questions"]
+    assert (q["code"], q["group"], [x["value"] for x in q["choices"]]) == ("rpe", "rpe", ["accept", "skip"]), q
+    c.save(c.answer(ready, "rpe", "accept"))
+    assert effort(1) == ["8", None, "8–9"] and "maybe 2 RIR" in c.workout("2024-06-01")["activities"][0]["notes"]
+
+    # Declined or corrected.
+    c.save(c.answer(c.matched(c.start(text.format(2, "last set RPE 8"))), "rpe", "skip"))
+    c.save(c.answer(c.matched(c.start(text.format(3, "last set RPE 8"))), "rpe", "8.5"))
+    assert effort(2) == [None] * 3 and effort(3) == [None, None, "8.5"]
+
+    # A note that names no set asks which. Deferred, the work is saved unrated until approval.
+    saved = c.save(c.matched(c.start(text.format(4, "RPE 9"))))
+    q, = saved["questions"]
+    assert q["code"] == "rpe" and [x["value"] for x in q["choices"]] == ["all", "first", "last", "skip"], q
+    assert effort(4) == [None] * 3
+    assert not c.approve(saved, answer(saved, "rpe", "last"))["questions"]
+    assert effort(4) == [None, None, "9"]
+    ready = c.matched(c.start(text.format(5, "RPE 9")))
+    c.post(ready, "review", answer(ready, "rpe", "9, 11, 8"), status=422)
+    c.save(c.answer(c.use("imports/" + ready["id"]), "rpe", "9, -, 8"))
+    assert effort(5) == ["9", None, "8"]
+    # A confirmed rating feeds the adjusted estimate. 205 for five with two in reserve counts as seven.
+    bench = c.workout("2024-06-05")["activities"][0]["exercise_id"]
+    def adjusted(day):
+        found = c.ask("strength", first=day, last=day, exercise_id=bench)["exercises"][0]["series"][0]
+        return [p["adjusted_e1rm"] and shown(p["adjusted_e1rm"]) for p in found["sessions"]]
+    assert (adjusted("2024-06-05"), adjusted("2024-06-02")) == (["246 lb"], [None])
+    print("Imported RPE and RIR waited for confirmation, correction, scope and later approval", flush=True)
+
+
+def mistyped_years(c):
+    """A mistyped year is suggested from the file, reviewed, and never saved on its own."""
+    entry = "{} Practice\nHatfield press (100 lb)\nReps: 5\n"
+    text = "".join(entry.format(day) for day in ("12/1/2025", "12/5/0202", "12/8/2025", "12/9/2006", "12/11/2025"))
+    r = c.start(text)
+    dates = [q for q in r["questions"] if q["code"] == "date"]
+    assert len(dates) == 2 and all(q["choices"][0]["value"] == "suggest" for q in dates), dates
+    assert "0202" in dates[0]["message"] and "2025-12-05" in dates[0]["message"], dates[0]
+    early = c.save(c.matched(c.start(text)))
+    assert {row["logged_on"] for row in c.records("2000-01-01", last="2026-01-31")} == {"2025-12-01", "2025-12-08", "2025-12-11"}
+    c.approve(early, answer(early, "date", "suggest"))
+    assert len(c.records("2025-12-05")) == 1 and not c.records("2006-12-09")
+
+    # Keep a real old date, or type another. A second impossible year is refused.
+    r = c.start("Bodyweight\n12/1/2025: 190 lb\n12/3/2006: 170 lb\n12/5/2025: 189 lb\n12/6/0202: 188 lb", "bodyweight")
+    r = c.answer(r, "date", "accept")
+    c.post(r, "review", answer(r, "date", "0203-12-06"), status=422)
+    c.save(c.answer(c.use("imports/" + r["id"]), "date", "2025-12-07"))
+    assert [row["logged_on"] for row in c.records("2006-12-03", "bodyweight", "2025-12-31")][::-1] == [
+        "2006-12-03", "2025-06-01", "2025-12-01", "2025-12-05", "2025-12-07"]  # June is the signup weigh-in.
+    # The tab names a file without headings.
+    c.load("Jan 4, 2025: 185 lb\nJan 11, 2025: 184 lb", "bodyweight")
+    assert len(c.records("2025-01-01", "bodyweight", "2025-01-31")) == 2
+    print("Mistyped years were suggested, kept, corrected or deferred, and an unlabeled weight list imported", flush=True)
 
 
 def unread_text(c):
@@ -413,6 +501,9 @@ def verify_challenges(request, host, sql, foreign):
         return Importer(request, name, c.cookie)
     c, other = account("challenge-alpha"), account("challenge-beta")
     notes_against_results(c)
+    pair_inside_a_group(account("challenge-groups"))
+    effort_ratings(account("challenge-effort"))
+    mistyped_years(account("challenge-years"))
     paused = unread_text(c)
     read_failures(c, host)
     paused_defaults(c)

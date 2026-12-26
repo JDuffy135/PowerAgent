@@ -1,3 +1,4 @@
+import { DateField } from "../date-field";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { accountRequest, AccountRequestError } from "../account-api";
 import { ManualWorkout, SavedWorkout } from "./manual-workout";
@@ -48,7 +49,8 @@ function SourceFields({ kind, values, change }: { kind: SourceKind; values: Valu
   const weight = values.weight as Values | undefined;
   const measurement = values.measurement as Values | undefined;
   return <>
-    {text("logged_on", "date", true)}
+    <DateField label={fieldName("logged_on")} required past value={String(values.logged_on ?? "")}
+      onChange={event => change("logged_on", event.target.value || null)} />
     {kind === "bodyweight" && <>
       <div className="profile-row">
         <label>Weight<input required type="number" min="0" step="any" value={String(weight?.value ?? "")}

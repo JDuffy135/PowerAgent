@@ -81,10 +81,12 @@ async def invalid_input(request, error):
         tags = {"exercise", "cardio", "circuit", "superset", "bodyweight", "measurements", "nutrition"}
         parts = [str(part) for part in item["loc"] if part not in {"body", "draft", *tags}]
         return JSONResponse({"detail": {
-            "field": ".".join(parts), "message": item["msg"],
+            "field": ".".join(parts), "message": item["msg"].removeprefix("Value error, "),
         }}, 422)
     if request.url.path.startswith("/api/periods"):
-        return JSONResponse({"detail": "Check the dates, assignments, and program labels."}, 422)
+        year = next((item["msg"] for item in error.errors() if "looks mistyped" in item["msg"]), None)
+        return JSONResponse({"detail": year.removeprefix("Value error, ") if year else
+                             "Check the dates, assignments, and program labels."}, 422)
     if request.url.path.startswith("/api/analytics"):
         return JSONResponse({"detail": "Check the dates, measures, and filters."}, 422)
     if request.url.path.startswith("/api/search"):
@@ -94,6 +96,9 @@ async def invalid_input(request, error):
 
 @app.exception_handler(psycopg.Error)
 async def unavailable(request, error):
+    # PostgreSQL text and JSON cannot hold a NUL character. Retrying would never succeed.
+    if isinstance(error, psycopg.DataError) and error.sqlstate in {None, "22P05"}:
+        return JSONResponse({"detail": "Remove unsupported control characters from the text."}, 422)
     log.error("database_error type=%s sqlstate=%s", type(error).__name__, error.sqlstate)
     return JSONResponse({"detail": "Database unavailable. Try again."}, 503)
 

@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from pydantic import (BaseModel, BeforeValidator, ConfigDict, Field, StrictBool,
+from pydantic import (AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StrictBool,
                       StringConstraints, model_validator)
 
 from poweragent.accounts.auth import ExpectedAccount, Owner, account_info
@@ -43,6 +43,28 @@ def calendar_date(value):
 
 
 CalendarDate = Annotated[date, BeforeValidator(calendar_date)]
+
+
+def likely_date(value, today=None):
+    """The latest occurrence of the same month and day. Leap days can reach further back."""
+    today = today or date.today()
+    for year in range(today.year, today.year - 9, -1):
+        try:
+            found = value.replace(year=year)
+        except ValueError:
+            continue
+        if found <= today:
+            return found
+
+
+def recorded_date(value):
+    """Refuse a mistyped year such as 0202 and name the likely date for the person to choose."""
+    if not 1900 <= value.year <= 2099:
+        raise ValueError(f"The year {value.year:04} looks mistyped. Did you mean {likely_date(value)}?")
+    return value
+
+
+RecordedDate = Annotated[CalendarDate, AfterValidator(recorded_date)]
 
 
 class Input(BaseModel):
@@ -129,7 +151,7 @@ class Settings(Proportions):
 
 class Setup(Settings):
     initial_weight: Quantity
-    weigh_date: CalendarDate | None = None
+    weigh_date: RecordedDate | None = None
 
 
 class Edit(Settings):

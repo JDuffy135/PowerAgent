@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 import re
 
+from poweragent.imports import effort
 from poweragent.imports.text import NUMBER, WEIGHT_UNIT, date_prefix, measure, normalized_key, weight_unit
 
 REPS = re.compile(r"^(?:reps?|results?|sets?)\s*:\s*(.*)$", re.I)
@@ -65,6 +66,12 @@ class Occurrence:
     # A following line could not be read, so a missing result is not proof that none was recorded.
     unread: bool = False
     continuations: list = field(default_factory=list)
+    # Ratings on a line of their own, kept with the notes.
+    ratings: list = field(default_factory=list)
+
+    @property
+    def remarks(self):
+        return "\n".join(filter(None, [self.notes, *(source.text for source in self.ratings)]))
 
     def field(self, name, value, source):
         setattr(self, name, value)
@@ -199,11 +206,13 @@ def sessions_from_source(preview, items):
                       **dated, **session_heading(rest)}
             if source.inferred:
                 record["year_inferred"] = True
+            if source.date_check:
+                record["date_check"] = source.date_check
             session = Session(record, source)
             sessions.append(session)
             occurrence = group = None
             source.disposition = "parsed"
-            if not dated["logged_on"] or dated["date_precision"] == "approximate":
+            if not dated["logged_on"] or dated["date_precision"] == "approximate" or source.date_check:
                 preview.ask("workout_date", "Confirm the workout date.", source, record=source.id)
             if CARDIO_NAME.search(rest):
                 occurrence = Occurrence(source, record["label"])
@@ -251,6 +260,15 @@ def sessions_from_source(preview, items):
                 session.record["notes"].append(content)
                 session.record["sources"].append(source.id)
                 source.disposition = "parsed"
+            continue
+        if session and (effort.FIELD.match(value) or occurrence and any(p.search(value) for _, p in effort.MENTIONS)
+                        and not (SET_LOAD.search(value) or header(source, None))):
+            source.disposition = "parsed"
+            if occurrence:
+                occurrence.ratings.append(source)
+            else:
+                session.record["notes"].append(value)
+                session.record["sources"].append(source.id)
             continue
         following = items[i + 1] if i + 1 < len(items) else None
         heading = header(source, following)
@@ -410,8 +428,8 @@ def equipment(title, notes):
 def make_activity(item, title, kind="exercise", group=None, member=1):
     return {"id": item.heading.id, "label": title, "kind": kind, "member": member,
             "group": group or item.group, "group_kind": item.group_kind or ("superset" if group else None),
-            "notes": item.notes or None, "sources": list(dict.fromkeys(
-                [item.heading.id, *(source.id for source in item.sources.values())])), "sets": []}
+            "notes": item.remarks or None, "sources": list(dict.fromkeys(
+                [item.heading.id, *(source.id for source in (*item.sources.values(), *item.ratings))])), "sets": []}
 
 
 def parse_cardio(preview, workout, item):
@@ -428,7 +446,7 @@ def parse_cardio(preview, workout, item):
             preview.ask("cardio_quantity", f"Confirm the cardio {field}.", item.sources[field],
                         record=workout, target={"field": field}, related=(source,))
     # Intensity and route have no field of their own on an import. Keep them with the note.
-    activity["notes"] = "\n".join([*comments, *filter(None, [item.notes])]) or None
+    activity["notes"] = "\n".join([*comments, *filter(None, [item.remarks])]) or None
     return activity
 
 
@@ -497,6 +515,60 @@ def propose_continuations(item, activities):
         question["proposed"] = {"load": load["value"], **({"unit": weight_unit(unit)} if unit else {})}
 
 
+def spoken(ratings, titles):
+    """Name each set with its rating, or say it once when every set shares it."""
+    several = len({item["member"] for item in ratings}) > 1
+    runs = []
+    for item in sorted(ratings, key=lambda r: (r["member"], r["position"])):
+        last = runs[-1] if runs else None
+        if last and (last[0], last[3]) == (item["member"], item["rpe"]) and last[2] == item["position"] - 1:
+            last[2] = item["position"]
+        else:
+            runs.append([item["member"], item["position"], item["position"], item["rpe"]])
+    return ", ".join(f'{titles[member - 1] + " s" if several else "S"}et{f"s {first}–{last}" if last > first else f" {first}"} · RPE {rpe}'
+                     for member, first, last, rpe in runs)
+
+
+def propose_ratings(preview, item, workout, activities, titles):
+    """Ask before any rating in the text becomes a set's RPE."""
+    sets = [(activity["member"], row) for activity in activities for row in activity["sets"]]
+    known = [dict(member=member, position=row["position"], rpe=value, words=row["original_result"])
+             for member, row in sets if (value := row.pop("noted_rpe", None))]
+    beside = bool(known)
+    performed = [effort.Row(member, row["position"], row["load"].get("value")) for member, row in sets
+                 if row.get("pending_result") or row.get("duration") or row.get("full_reps") is not None]
+    noted, unclear = effort.scan(item.remarks, performed, titles)
+    known += [rating for rating in noted if rating not in known]
+    source = next(iter(item.ratings), None) or item.sources.get("notes") if noted or unclear else None
+    source = source or item.sources.get("reps") or item.sources.get("duration") or item.heading
+    related = tuple({s.id: s for s in (item.heading, *([item.sources["reps"]] if beside and "reps" in item.sources else []))
+                     if s is not source}.values())
+    name = " / ".join(titles)
+
+    def ask(message, words, rpe, **detail):
+        words = " · ".join(dict.fromkeys(" ".join(word.split()) for word in words))
+        preview.ask("rpe", f"{message} Written as “{words}”.", source, record=workout,
+                    proposed={"rpe": rpe} if rpe else None, related=related)
+        preview.questions[-1].update(detail)
+
+    # Two different ratings for one set cannot both be right, so each is its own question.
+    groups = []
+    for rating in known:
+        key = rating["member"], rating["position"]
+        group = next((g for g in groups if key not in {(r["member"], r["position"]) for r in g}), None)
+        if group is None:
+            groups.append(group := [])
+        group.append(rating)
+    for group in groups:
+        group.sort(key=lambda r: (r["position"], r["member"]))
+        ratings = [{key: r[key] for key in ("member", "position", "rpe")} for r in group]
+        ask(f"Save effort for {name}? {spoken(ratings, titles)}.", [r["words"] for r in group],
+            ", ".join(dict.fromkeys(r["rpe"] for r in group)), ratings=ratings)
+    for rating in unclear:
+        ask(f"Which sets of {name} does RPE {rating['rpe']} describe?" if rating["rpe"] else
+            f"Match these ratings to the sets of {name}.", [rating["words"]], rating["rpe"], positions=rating["positions"])
+
+
 @dataclass
 class LoadPlan:
     title: str
@@ -525,7 +597,8 @@ def load_plan(title, written, loads, results, performed):
 
 
 def parse_sets(preview, workout, item, environment):
-    if item.reps is None and item.duration is not None and (CARDIO_NAME.search(item.title) or not item.loads):
+    if item.reps is None and item.duration is not None and (
+            CARDIO_NAME.search(item.title) or not item.loads and not BODY_MOVEMENT.search(item.title)):
         return [parse_cardio(preview, workout, item)]
     if item.reps is None and item.distance is not None:
         return [parse_cardio(preview, workout, item)]
@@ -534,7 +607,7 @@ def parse_sets(preview, workout, item, environment):
     paired = len(members) > 1
     result_source = item.sources.get("reps", item.sources.get("duration", item.heading))
     tokens = split_result(item.reps if item.reps is not None else item.duration or "")
-    if not tokens and not item.notes and item.duration is None:
+    if not tokens and not item.remarks and item.duration is None:
         for source in (item.heading, *item.sources.values()):
             if item.unread and source.disposition == "parsed":
                 source.disposition = "unrecognized"
@@ -553,7 +626,8 @@ def parse_sets(preview, workout, item, environment):
         plans.append(load_plan(title, written, loads, len(tokens), performed))
     skip = bool(re.search(r"\b(?:skipped(?: entirely| this exercise)?|did(?:n['’]?t| not) do (?:this|any))\b", item.notes, re.I)
                 and all(value.casefold() in EMPTY for value in tokens))
-    group = item.heading.id if paired else None
+    # A pair inside a superset or circuit belongs to that group.
+    group = item.heading.id if paired and not item.group else None
     activities = [make_activity(item, title, group=group, member=number) for number, title in enumerate(titles, 1)]
     if skip:
         for activity in activities:
@@ -576,9 +650,10 @@ def parse_sets(preview, workout, item, environment):
                         related=(item.heading,))
             continue
         for member, value in enumerate(values):
-            value = value.strip()
+            written = value.strip()
+            value, noted = effort.split_rating(written)
             if paired and value.casefold() == "na":
-                value = "N/A"
+                value = written = "N/A"
             load = plans[member].load(index)
             variant = load.get("variant")
             if not paired and variant != active_variant:
@@ -592,17 +667,20 @@ def parse_sets(preview, workout, item, environment):
                 preview.ask("set_result", f"Confirm the result at position {index + 1}.", result_source,
                             record=workout, target={"position": index + 1, "member": member + 1, "result": value})
                 result = {"original_result": value, "pending_result": True}
+            if noted:
+                result.update(original_result=written, noted_rpe=noted)
             activity = activities[member] if paired else exercise
             activity["sets"].append({"position": index + 1,
                                      "round": index + 1 if paired or item.group else None,
                                      "load": load, **result, **gear})
-    if not tokens and item.notes:
+    if not tokens and item.remarks:
         for activity, plan in zip(activities, plans):
             rows = plan.expanded or ([plan.default] if plan.written else [])
             activity["sets"] = [{"position": index, "round": index if paired or item.group else None, "load": load,
                                  "full_reps": None, "outcome": None} for index, load in enumerate(rows, 1)]
     activities = [activity for activity in activities if activity["sets"] or activity["notes"]]
     reconcile_notes(preview, item, workout, activities)
+    propose_ratings(preview, item, workout, activities, titles)
     return activities
 
 

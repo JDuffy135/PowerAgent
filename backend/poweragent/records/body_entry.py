@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 from poweragent.accounts.auth import ExpectedAccount, Owner
 from poweragent.training.periods import TOKEN, check_plan, permitted, prior_result, remember, rows, with_token
 from poweragent.accounts.profiles import (
-    CalendarDate, Duration, Input, Length, LongText, Quantity, ShortText,
+    Duration, Input, Length, LongText, Quantity, RecordedDate, ShortText,
     latest_candidates, latest_reading, weigh_ins_on,
 )
 from poweragent.records.workout_entry import ClockTime, encode
@@ -25,7 +25,7 @@ SITES = {
 
 
 class DatedEntry(Input):
-    logged_on: CalendarDate
+    logged_on: RecordedDate
     notes: LongText | None = None
 
 
@@ -127,7 +127,7 @@ def nutrition_plan(account, draft):
     saved = existing[0] if existing else None
     return {"incoming": incoming, "existing": saved,
             "requires_replacement": saved is not None and
-            any(encode(saved[field]) != encode(value) for field, value in incoming.items()
+            any(saved[field] != value for field, value in incoming.items()
                 if field != "estimated_kcal")}
 
 

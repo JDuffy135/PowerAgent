@@ -18,7 +18,7 @@ from poweragent.imports.text import normalized_key
 from poweragent.training.periods import period_rows, rows
 from poweragent.records.source_editor import TABLES, fingerprint_source, record, values_for, history
 from poweragent.records.source_history import REVISION_KEYS
-from poweragent.records.workout_entry import encode
+from poweragent.records.workout_entry import encode, rating
 from poweragent.imports.workouts import reported_result
 
 TYPES = dict(workouts="workout", bodyweight="bodyweight", nutrition="nutrition", measurements="circumference")
@@ -98,6 +98,33 @@ def body_draft(kind, r):
 
 def options(*pairs):
     return [dict(value=k, label=v) for k, v in pairs]
+
+
+def date_message(r):
+    """Say what is wrong with a date and what the file or the calendar suggests."""
+    found = r.get("date_check")
+    if not found:
+        return "Check date before importing this record."
+    written = r.get("original_date") or r["logged_on"]
+    message = {"year": f"The year in {written} looks mistyped.", "future": f"{written} is in the future.",
+               "far": f"{written} is far from the dates around it.",
+               "missing": f"{written} has no year."}[found["reason"]]
+    if not found["suggested"]:
+        return message + " Enter the date."
+    basis = "from nearby dates in this file" if found["nearby"] else "the latest date this could be"
+    return f'{message} Suggested date {found["suggested"]}, {basis}.'
+
+
+def checked_rating(value):
+    """Accept what the workout form accepts. A dash or N/A leaves one set unrated."""
+    value = value.strip()
+    if value.casefold() in {"", "-", "n/a", "na"}:
+        return None
+    try:
+        rating(value, "rpe")
+    except HTTPException as error:
+        raise HTTPException(422, error.detail["message"]) from None
+    return value
 
 
 class Plan:
@@ -209,12 +236,19 @@ class Plan:
                                   [SKIP], edit="Complete entry, including date")
                 e["action"] = "omitted" if choice == "skip" else "withheld"
                 continue
-            if not r["logged_on"] or r.get("date_precision") == "approximate":
-                choices = [("accept", "Accept approximate date")] if r["logged_on"] else []
-                answer = self.ask(e, "date", "date", "Check date before importing this record.", [*choices, SKIP], edit="Date")
+            found = r.get("date_check") or {}
+            approximate = r.get("date_precision") == "approximate"
+            if not r["logged_on"] or approximate or found:
+                choices = [("suggest", "Use suggested date")] if found.get("suggested") else []
+                if r["logged_on"]:
+                    choices.append(("accept", "Accept approximate date" if approximate else "Keep date as written"))
+                answer = self.ask(e, "date", "date", date_message(r), [*choices, SKIP], edit="Date",
+                                  group="date:" + token([found["reason"], choices]) if found.get("suggested") else None)
                 if not answer or answer == "skip":
                     e["action"] = "omitted" if answer else "withheld"
                     continue
+                if answer == "suggest":
+                    r["logged_on"] = found["suggested"]
             if "date" in item:
                 r.update(logged_on=item["date"], date_precision="day")
         if self.kind_workout:
@@ -310,7 +344,7 @@ class Plan:
             # A corrected date can still have the same original heading.
             if self.kind_workout:
                 candidates.extend(k for k, s in self.saved.items() if k not in candidates and
-                    s["original_logged_on"] == item["record"]["logged_on"] and s["description"] == r["label"])
+                    s["original_logged_on"] and s["original_logged_on"] == item["record"]["logged_on"] and s["description"] == r["label"])
             identity = day if self.kind == "nutrition" else fp
             repeated = seen[identity]
             if candidates or repeated:
@@ -462,6 +496,8 @@ class Plan:
                 choices = [("listed", "Keep listed exercise and results")]
                 if proposed:
                     choices.insert(0, ("accept", "Use the results in the note"))
+            elif code == "rpe":
+                choices, edit, group = self.rating_choices(q, members)
             answer = self.ask(e, q["id"], code, q["message"], [*choices, SKIP], edit=edit, group=group,
                               proposed=proposed, target=target, sources=q["sources"])
             if code == "load_unit":
@@ -507,6 +543,8 @@ class Plan:
                         s["load"] = dict(s["load"], value=proposed["load"], original=proposed["load"],
                                          **(dict(unit=proposed["unit"], basis="review", malformed_unit=None)
                                             if proposed.get("unit") else {}))
+            elif code == "rpe" and answer and answer != "skip":
+                self.rate(q, members, answer)
             elif code == "substitution" and answer == "accept":
                 pass  # Applied before the exercise was matched.
             elif code in {"contradictory_result", "substitution"} and answer in {"listed", "accept"}:
@@ -547,6 +585,48 @@ class Plan:
         e["ready"] = ready
         if not ready and not r["notes"]:
             e["action"] = "withheld" if e["pending"] else "omitted"
+
+    def performed(self, members):
+        return [(a.get("member", 1), s) for a in members for s in a["sets"]
+                if s.get("full_reps") is not None or s.get("duration") or s.get("pending_result")]
+
+    def rating_choices(self, q, members):
+        """A rating with clear sets needs one confirmation. Otherwise the lifter names the sets."""
+        if q.get("ratings"):
+            return [("accept", "Save effort")], "Corrected RPE", "rpe"
+        sets = self.performed(members)
+        labels = {a.get("member", 1): a["label"] for a in members}
+        if not q["proposed"]:
+            return [], f"RPE for each of the {len(sets)} sets, such as 8, 8.5, -", None
+        spans = [("named", "The named set")] if q.get("positions") else [
+            ("all", "Every set"), ("first", "First set"), ("last", "Last set")]
+        if len(labels) == 1:
+            return spans, None if q.get("positions") else f"RPE for each of the {len(sets)} sets, such as 8, 8.5, -", "rpe:sets"
+        choices = [(f"{span}-{n}", f"{label} · {text.lower()}") for n, label in labels.items() for span, text in spans]
+        return [*choices, *((f"{span}-every", f"Each exercise · {text.lower()}") for span, text in spans)], None, None
+
+    def rate(self, q, members, answer):
+        sets = self.performed(members)
+        span, _, member = answer.partition("-")
+        if q.get("ratings"):
+            rated = {(x["member"], x["position"]): x["rpe"] for x in q["ratings"]}
+            if answer != "accept":
+                values = answer.split(",")
+                check(len(values) in {1, len(rated)}, "Enter one RPE, or one for each listed set.")
+                rated = dict(zip(rated, map(checked_rating, values * len(rated) if len(values) == 1 else values)))
+        elif q["proposed"] and span in {"all", "first", "last", "named"}:
+            rated = {}
+            for n in {n for n, _ in sets if member in {"", "every", str(n)}}:
+                positions = sorted(s["position"] for m, s in sets if m == n)
+                positions = {"first": positions[:1], "last": positions[-1:], "named": q.get("positions")}.get(span, positions)
+                rated.update({(n, position): q["proposed"]["rpe"] for position in positions})
+        else:
+            values = answer.split(",")
+            check(len(values) == len(sets), f"Enter {len(sets)} ratings, one per set. Use - for a set without one.")
+            rated = dict(zip([(n, s["position"]) for n, s in sets], map(checked_rating, values)))
+        for n, s in sets:
+            if value := rated.get((n, s["position"])):
+                s["rpe"] = value
 
     def periods(self):
         """Calculate coverage after date review. A new block never silently closes another."""

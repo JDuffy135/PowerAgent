@@ -1,3 +1,4 @@
+import { DateField } from "../date-field";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { accountRequest, AccountRequestError } from "../account-api";
 import { SavedWorkout } from "../records/manual-workout";
@@ -119,11 +120,10 @@ function Effects({ plan }: { plan: Plan }) {
 type Request = <T>(path: string, signal: AbortSignal, body?: object) => Promise<T>;
 
 function useEditor(endpoint: string, request: Request, signal: AbortSignal, saved: () => void) {
-  const [review, setReview] = useState<{ draft: Draft; plan: Plan }>();
+  const [review, setReview] = useState<{ draft: Draft; plan: Plan; submission: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
-  const submission = useRef(crypto.randomUUID());
 
   async function submit(makeDraft: () => Draft) {
     if (busy) return;
@@ -133,12 +133,12 @@ function useEditor(endpoint: string, request: Request, signal: AbortSignal, save
     try {
       if (review?.plan.ready) {
         await request(endpoint + "/save", signal,
-          { draft: review.draft, token: review.plan.token, submission_id: submission.current });
+          { draft: review.draft, token: review.plan.token, submission_id: review.submission });
         if (!signal.aborted) saved();
       } else {
         const draft = makeDraft();
         const plan = await request<Plan>(endpoint + "/preview", signal, draft);
-        if (!signal.aborted) setReview({ draft, plan });
+        if (!signal.aborted) setReview({ draft, plan, submission: crypto.randomUUID() });
       }
     } catch (failure) {
       if (signal.aborted) return;
@@ -239,9 +239,9 @@ function PeriodEditor({ kind, index, initial, request, signal, saved, cancel, di
       <fieldset disabled={Boolean(review)} hidden={Boolean(review)}>
         <label>Name<input name="name" maxLength={160} required defaultValue={initial?.name} /></label>
         <div className="profile-row">
-          <label>Start date<input name="starts_on" type="date" required defaultValue={initial?.starts_on ?? index.today}
-            max={kind === "blocks" ? index.today : undefined} /></label>
-          <label>End date<input name="ends_on" type="date" defaultValue={initial?.ends_on ?? ""} /></label>
+          <DateField label="Start date" name="starts_on" required today={index.today} defaultValue={initial?.starts_on ?? index.today}
+            max={kind === "blocks" ? index.today : undefined} past={kind === "blocks"} />
+          <DateField label="End date" name="ends_on" today={index.today} defaultValue={initial?.ends_on ?? ""} />
         </div>
         <p>Leave the end date blank to keep this {noun} open.</p>
         {kind === "blocks" && <label>Goal<textarea name="goal" rows={2} maxLength={20000} defaultValue={initial?.goal ?? ""} /></label>}
@@ -321,11 +321,11 @@ function WorkoutEditor({ workout, index, request, signal, saved, cancel, dirty, 
       <button type="button" aria-expanded={showResults} onClick={() => setShowResults(!showResults)}>View recorded results</button>
       {showResults && <SavedWorkout id={workout.id} username={username} />}
       <fieldset disabled={Boolean(review)} hidden={Boolean(review)}>
-        <label>Workout date<input name="logged_on" type="date" required max={index.today} value={proposedDate}
+        <DateField label="Workout date" name="logged_on" required today={index.today} max={index.today} past value={proposedDate}
           onChange={event => {
             setProposedDate(event.target.value);
             if (base.explicitly_unassigned && event.target.value !== base.logged_on && action === "assign") setAction("keep");
-          }} /></label>
+          }} />
         <label className="profile-check"><input name="approximate_date" type="checkbox" defaultChecked={workout.approximate_date} />
           Approximate date</label>
         <label>Block assignment<select value={action} onChange={event => setAction(event.target.value)}>

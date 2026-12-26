@@ -133,6 +133,10 @@ def verify_chat(request, host, sql, foreign):
         assert all(value in str(result) for value in ("262.5 lb", "270 lb", "7 calculation reps", "5 full reps"))
         result = ask(c, "Bench volume on 2026-11-05")
         assert "1125 lb·reps" in str(result)
+        # A body chart starts at its own first record, not at the first weigh-in.
+        chart = dict(label="Calories chart", kind="nutrition", measure="kcal", query="analytics/body?kind=nutrition")
+        result = ask(c, "What does this chart show?", reference=chart)
+        assert "2200 kcal" in str(result) and "2026-11-05 to" in str(result["scope"]), result["scope"]
         source = dict(label="Synthetic session", details=[], source=dict(kind="workouts", id=attempts))
         result = ask(c, "Which attempts did I complete?", reference=source)
         assert all(value in str(result) for value in ("250 lb", "completed", "265 lb", "missed", "275 lb", "N/A"))

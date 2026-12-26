@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from poweragent.accounts.auth import ExpectedAccount, Owner, account_info
-from poweragent.accounts.profiles import CalendarDate
+from poweragent.accounts.profiles import RecordedDate
 
 router = APIRouter(prefix="/api/periods")
 Kind = Literal["blocks", "phases"]
@@ -56,8 +56,8 @@ class PeriodDraft(Input):
     id: UUID | None = None
     revision: int | None = None
     name: Label
-    starts_on: CalendarDate
-    ends_on: CalendarDate | None = None
+    starts_on: RecordedDate
+    ends_on: RecordedDate | None = None
     goal: Note | None = None
     notes: Note | None = None
     decisions: list[Reassignment] = Field(default_factory=list)
@@ -78,7 +78,7 @@ class DateReview(Input):
 
 class WorkoutDraft(Input):
     revision: int
-    logged_on: CalendarDate
+    logged_on: RecordedDate
     approximate_date: bool = False
     action: Literal["keep", "assign", "unassign"]
     block_id: UUID | None = None

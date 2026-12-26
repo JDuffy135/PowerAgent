@@ -41,7 +41,7 @@ Show required fields first, label units next to each quantity, and leave notes o
 
 | Tab | Form behavior |
 | --- | --- |
-| [Workouts](../02-training-records-and-their-meaning/Workouts-and-Sets.md) | Start with an editable date, defaulting to yesterday before 4 AM on the host and today thereafter. Keep explicitly logged dates. Add, reorder, and group any number of exercises into rounds. Record load changes, misses, and fractional reps on individual sets. Support cardio with duration and an unknown distance. Preserve freeform session, exercise, and set notes. |
+| [Workouts](../02-training-records-and-their-meaning/Workouts-and-Sets.md) | Start with an editable date, defaulting to yesterday before 4 AM on the host and today thereafter. Keep explicitly logged dates. Question a mistyped year such as 0202 on every tab and offer the likely date. Add, reorder, and group any number of exercises into rounds. Record load changes, misses, and fractional reps on individual sets. Support cardio with duration and an unknown distance. Preserve freeform session, exercise, and set notes. |
 | Nutrition | Enter one daily summary with calories or all three macros. Label calculated calories **Estimated**. Preserve explicit zeroes. If that date already has a summary, offer to keep or correct it. |
 | Bodyweight | Enter a dated weight, optional time, and notes. Allow multiple readings on the same date. Show which entry supplies the current profile weight. |
 | Limb Measurements | Select a predefined or custom site. Enter the dated circumference, approximation, side, and flexed or relaxed state when supplied. Allow different left and right values. |
@@ -50,7 +50,7 @@ Show the workout's [time of day](../02-training-records-and-their-meaning/Workou
 
 For weighted pull-ups and dips, preselect **Added load**. Keep weighted and unweighted performances together when movement, grip and execution match. For a numbered machine or band, show the setting or label. For a fixed-resistance exercise such as finger extensions, omit the load selector and keep the result fields.
 
-Offer optional set purpose and a single **RPE** field that accepts values from 0 through 10, decimals, ranges, approximations and bounds such as `<5`. Show invalid ratings for correction without clamping. Show imported RIR assessments as RPE and keep the original note available for inspection. Record advanced techniques in set notes.
+Offer optional set purpose and a single **RPE** field that accepts values from 0 through 10, decimals, ranges, approximations and bounds such as `<5`. Show invalid ratings for correction without clamping. Ask before saving a rating found in imported text. Show imported RIR assessments as RPE and keep the original note available for inspection. Record advanced techniques in set notes.
 
 Leave optional purpose and effort fields blank when unreported. Show **Assumed RPE 8+** separately where the [effort rules](../04-analysis-and-conversation/Training-Analytics.md#perceived-effort) apply. Let the lifter record straps on deadlifts, a belt on squats and deadlifts, and elbow wraps on bench press. Allow the answer to vary by set. Leave unknown use distinct from an explicit **No**.
 
@@ -72,12 +72,14 @@ For example, display both rides labeled July 19 with their durations of 34:30 an
 
 Before import, show the filename, selected type, and what will be read. For example, the Workouts tab can say **“Only workouts will be imported. You can use this file again on another tab.”**
 
+If the file has no section headings, the [selected tab decides](../03-data-entry-and-integrity/Entry-Import-and-Review.md#what-each-tab-accepts) what its dated entries are.
+
 Under **Bodyweight**, extract only explicit weigh-in entries. Ignore workout notes even if they describe a weigh-in. Show when a [monthly reading](../02-training-records-and-their-meaning/Profile-and-Body-Tracking.md#bodyweight-imports) defaults to the first of the month. If that date is occupied, report the monthly reading as skipped.
 
 Show **Weight unit for unmarked entries** with the account default and a choice of lb or kg for this file. Label which values would use it. Label each interpretation with its source, including exercise context, confirmed exercise preference or fallback. Offer an optional per-exercise preference in the library. Never let an upload override replace a higher-priority source. Review malformed and conflicting units separately.
 
 1. Show progress for the selected type. Ignore unrelated sections, including their ambiguities. Keep an incidental weigh-in in the original workout note without creating a bodyweight record.
-2. Review shared workout dates first. If a material assumption is needed, pause and show the date or other identifying context, original excerpt, proposed reading, and reason together. Let the user accept, correct, or skip the item.
+2. Review doubtful and shared dates first. Show the suggested year with its basis. If a material assumption is needed, pause and show the date or other identifying context, original excerpt, proposed reading, and reason together. Let the user accept, correct, or skip the item.
 3. For [grouped decisions](../03-data-entry-and-integrity/Entry-Import-and-Review.md#grouped-decisions), show matching excerpts and allow individual fixes or selected subsets. **Apply to all remaining** previews the affected entries and count. Exclude previous decisions and conflicting cases. Limit the action to this upload.
 4. Keep **Bypass all reviews** separate from **Skip**. Skip declines a proposal. Bypass takes the user to the summary with unanswered questions deferred. Explain that the proposed values will stay outside saved history until approved.
 5. Offer the [coverage report](../03-data-entry-and-integrity/Entry-Import-and-Review.md#import-coverage-report), including unrecognized excerpts with nearby context and manual resolution or dismissal. Preview new entries, updates, unchanged matches, omissions, and unresolved questions. **Save import** applies only the ready changes. **Cancel import** discards the pending upload. If nothing matches, name the selected type and offer another tab or file.

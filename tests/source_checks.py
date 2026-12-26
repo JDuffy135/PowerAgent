@@ -49,6 +49,12 @@ def verify_sources(request, host, sql, foreign):
     assert use("sources?kind=bodyweight")["records"][0]["id"] == key
     assert use("sources?kind=bodyweight&first=" + today.isoformat())["records"] == []
     use(path, status=404, session=foreign, account="beta")
+    # The rolling year starts the day after this date a year ago, as in Trends and Chat.
+    edges = sql(f"""INSERT INTO nutrition(user_id,logged_on,supplied_kcal)
+        SELECT user_id,(current_date - interval '12 months')::date + n,2000 FROM credentials, generate_series(0,1) n
+        WHERE username='{name}' RETURNING logged_on""").split()
+    assert [row["logged_on"] for row in use("sources?kind=nutrition&span=year")["records"]] == [max(edges)]
+    sql(f"DELETE FROM nutrition WHERE user_id=(SELECT user_id FROM credentials WHERE username='{name}')")
 
     first, first_review = preview(path, opened["revision"], fields={"weight": {"value": "200", "unit": "lb"}})
     stale, stale_review = preview(path, opened["revision"], fields={"notes": "Synthetic concurrent note"})
@@ -132,6 +138,10 @@ def verify_sources(request, host, sql, foreign):
     body(dict(kind="nutrition", logged_on=older, supplied_kcal="2200"))
     path_nutrition = "sources/nutrition/" + nutrition_key
     assert use(path_nutrition)["estimated_kcal"] == "2140"
+    # A mistyped year is refused with the likely date.
+    refused = use(path_nutrition + "/preview", dict(revision=use(path_nutrition)["revision"], action="edit",
+                                                    fields={"logged_on": "0202" + older[4:]}), 422)
+    assert "The year 0202 looks mistyped. Did you mean " in refused["detail"]["message"], refused
     dest = dict(revision=use(path_nutrition)["revision"], action="edit", fields={"logged_on": older})
     use(path_nutrition + "/preview", dest, status=422)
     edit, plan = preview(path_nutrition, use(path_nutrition)["revision"], fields={"fat_g": "0"})
@@ -213,7 +223,9 @@ def verify_sources(request, host, sql, foreign):
     restore, plan = preview(wpath, current["revision"], "restore",
                             restore={"revision": prior, "field": "reps", "member": first["sets"][0]["id"]})
     confirm(wpath, restore, plan)
-    assert use("workouts/" + wkey)["activities"][2]["sets"][0]["reported_reps"] == "10"
+    restored = use("workouts/" + wkey)["activities"][2]["sets"][0]
+    # The counted reps followed from the corrected value, so they follow the restored one too.
+    assert (restored["reported_reps"], restored["full_reps"]) == ("10", 10)
 
     moved = use(wpath)
     move = dict(moved["values"], logged_on=more_recent)
@@ -224,7 +236,11 @@ def verify_sources(request, host, sql, foreign):
     confirm(wpath, draft, plan)
     assert use(wpath)["original_logged_on"] == older
     deletion, plan = preview(wpath, use(wpath)["revision"], "delete")
-    confirm(wpath, deletion, plan)
+    submit_id = str(uuid4())
+    confirm(wpath, deletion, plan, submission=submit_id)
+    # A lost response is recovered without reporting a failure, and the ID allows nothing else.
+    assert confirm(wpath, deletion, plan, submission=submit_id) == {"deleted": True}
+    confirm(wpath, update, plan, status=409, submission=submit_id)
     use("workouts/" + wkey, status=404)
     use("workouts/save", create, status=404)
     assert len(use("sources/workouts/" + other["id"])["source"]) == 1

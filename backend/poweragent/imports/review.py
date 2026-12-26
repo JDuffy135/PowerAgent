@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 from pydantic import Field
 
 from poweragent.accounts.auth import ExpectedAccount, Owner
+from poweragent.accounts.profiles import recorded_date
 from poweragent.imports.plan import TYPES, build_plan, check, prepare, token
 from poweragent.imports.text import parse_text
 from poweragent.imports.write import Writer
@@ -161,9 +162,13 @@ def decide(plan, command):
 
 def set_date(item, value):
     try:
-        item["date"] = date.fromisoformat(value).isoformat()
+        day = date.fromisoformat(value)
     except ValueError:
         raise HTTPException(422, "Enter a valid date.") from None
+    try:
+        item["date"] = recorded_date(day).isoformat()
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
     if "answers" in item:
         item["answers"]["date"] = {"value": value}
 

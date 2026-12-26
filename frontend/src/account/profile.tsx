@@ -1,4 +1,5 @@
 import { accountRequest, AccountRequestError } from "../account-api";
+import { DateField } from "../date-field";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 const proportions = {
@@ -302,8 +303,8 @@ function ProfileForm({ data, setup, username, signal, saved, sessionChanged, dir
         {invalid("height") && <p role="alert">Enter a positive height. With feet, enter fewer than 12 additional inches.</p>}
         {setup && <>
           <QuantityFields name="initial_weight" label="Initial bodyweight" units={["lb", "kg"]} required />
-          <label>Weigh-in date<input name="weigh_date" type="date" max={data.signup_date}
-            defaultValue={data.signup_date} aria-invalid={invalid("weigh_date")} /></label>
+          <DateField label="Weigh-in date" name="weigh_date" today={data.signup_date} max={data.signup_date} past
+            defaultValue={data.signup_date} aria-invalid={invalid("weigh_date")} />
         </>}
         <div className="profile-row">
           <label>Preferred units<select name="display_units" required defaultValue={data.display_units ?? ""}>

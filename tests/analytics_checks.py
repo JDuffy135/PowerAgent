@@ -349,6 +349,11 @@ def verify_analytics(request, host, sql, foreign):
     april = c.ask("body", first="2025-04-01", last="2025-04-30")["bodyweight"]
     assert april["change"] is None and april["readings"][0]["defaulted_day"]
     assert compared["periods"][0]["body"]["bodyweight"]["readings"] == []
+    # With no first date, each chart starts at its own first record.
+    c.body(kind="bodyweight", logged_on="2025-02-01", weight=dict(value="151", unit="lb"))
+    first = {kind: c.ask("body", kind=kind)["period"]["first"] for kind in ("bodyweight", "measurements", "nutrition")}
+    assert first["measurements"] == first["nutrition"] == "2025-03-02"
+    assert c.ask("body")["period"]["first"] == first["bodyweight"] == "2025-02-01", first
     print("Unequal and overlapping periods, merged days, rides and body context passed", flush=True)
 
     # Deferred import values enter only after approval. The Mar 16 shape has synthetic wording.

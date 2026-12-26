@@ -1,3 +1,4 @@
+import { DateField } from "../date-field";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { accountRequest, AccountRequestError } from "../account-api";
 import { ValueChanges, type Source, type Values } from "./source-values";
@@ -115,12 +116,25 @@ function Move({ index, length, move, remove, label }: {
   </div>;
 }
 
+// Matches counted_reps on the server. Blank means the result alone does not say.
+function countedReps({ reps, outcome }: SetDraft) {
+  const whole = reps.trim() === "" ? NaN : Math.trunc(Number(reps));
+  const counts = !["partial", "skipped", "unknown"].includes(outcome) || (outcome === "partial" && Number(reps) !== whole);
+  return !Number.isNaN(whole) && counts ? String(whole) : outcome === "missed" ? "0" : "";
+}
+
 function ResultFields({ result, change, grouped, cardio, exercise, failure, path, children }: {
   result: SetDraft; change: (result: SetDraft) => void; grouped: boolean; cardio: boolean; exercise?: Exercise;
   failure?: Failure; path: string; children: ReactNode;
 }) {
   const resistance = cardio ? "unknown" : mode(result, exercise);
-  const update = <K extends keyof SetDraft>(key: K, value: SetDraft[K]) => change({ ...result, [key]: value });
+  const update = <K extends keyof SetDraft>(key: K, value: SetDraft[K]) => {
+    const next = { ...result, [key]: value };
+    // A saved count that followed from the old result must not outlive it. A separately confirmed count stays.
+    if ((key === "reps" || key === "outcome") &&
+        (result.fullReps === countedReps(result) || (key === "outcome" && value === "completed"))) next.fullReps = "";
+    change(next);
+  };
   function text(key: keyof SetDraft, label: string, inputMode?: "decimal" | "numeric") {
     return <label>{label}<input value={String(result[key])} inputMode={inputMode}
       onChange={event => update(key, event.target.value)} /></label>;
@@ -356,7 +370,7 @@ function WorkoutReview({ plan, session, entries, options, editSaved, correction 
       {"members" in entry && <strong>{entry.kind === "circuit" ? "Circuit" : "Superset"}</strong>}
       {("members" in entry ? entry.members : [entry]).map((member, position) =>
         <details key={position}>
-          <summary>{member.name} · {member.skipped ? "Skipped" : `${member.sets.length} results`}</summary>
+          <summary>{member.name} · {member.skipped ? "Skipped" : `${member.sets.length} ${member.sets.length === 1 ? "result" : "results"}`}</summary>
           {member.notes && <p className="workout-note">{member.notes}</p>}
           <ol>{member.sets.map((set, index) => <li key={index}>
             {resultSummary(set) || "Result unknown"}
@@ -457,7 +471,7 @@ export function ManualWorkout({ username, active, dirty, refresh, openLibrary, m
   const [failure, setFailure] = useState<Failure>();
   const [optionsError, setOptionsError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const submission = useRef(crypto.randomUUID());
+  const submission = useRef("");
 
   function request<T>(path: string, controller: AbortSignal, body?: object) {
     return accountRequest<T>(username, path, controller, body).catch(error => {
@@ -503,7 +517,6 @@ export function ManualWorkout({ username, active, dirty, refresh, openLibrary, m
   }
 
   function restart() {
-    submission.current = crypto.randomUUID();
     setSaved(undefined);
     setShowSaved(false);
     setSession(undefined);
@@ -549,6 +562,8 @@ export function ManualWorkout({ username, active, dirty, refresh, openLibrary, m
       } else {
         const next = await request<Plan>(path + "/preview", signal, payload);
         if (!signal.aborted) {
+          // Retrying this review repeats one submission. A later edit is a different one.
+          submission.current = crypto.randomUUID();
           if (next.stage !== "dates") setDatesAccepted(draft.shared_date_review);
           setReview(next);
         }
@@ -603,8 +618,8 @@ export function ManualWorkout({ username, active, dirty, refresh, openLibrary, m
       <fieldset hidden={freeze} disabled={freeze}>
         <section className="surface">
           <div className="profile-row">
-            <label>Workout date<input type="date" required max={options.today} value={session.date}
-              onChange={event => edit("date", event.target.value)} /></label>
+            <DateField label="Workout date" required today={options.today} max={options.today} past value={session.date}
+              onChange={event => edit("date", event.target.value)} />
             <label>Description<input value={session.description} maxLength={160}
               onChange={event => edit("description", event.target.value)} /></label>
           </div>

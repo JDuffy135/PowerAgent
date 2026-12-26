@@ -39,7 +39,7 @@ Run `npm ci && npm test` in [frontend](frontend/) with Node 22 to build and test
 | `search` | Keyword and meaning search, setup recall and the background index |
 | `chat` | Conversation history, memory controls and evidence revisions, selection, verified evidence and the operator/analyst graph |
 | [backend/migrations](backend/migrations/) | Append-only SQL files |
-| [frontend/src](frontend/src/) | `main.tsx` starts the app and `shell.tsx` holds navigation. The `account`, `training`, `records`, `imports`, `trends` and `chat` folders hold the screens. |
+| [frontend/src](frontend/src/) | `main.tsx` starts the app and `shell.tsx` holds navigation. `date-field.tsx` is the shared date input. The `account`, `training`, `records`, `imports`, `trends` and `chat` folders hold the screens. |
 | [frontend/public](frontend/public/) | The HTML page and styles |
 | [frontend/tests](frontend/tests/) | Browser component tests |
 | [tests](tests/) | Python checks used by the scripts |

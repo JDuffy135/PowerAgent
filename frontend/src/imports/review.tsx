@@ -2,6 +2,7 @@ import { useState } from "react";
 import { RecordDetails, type RecordPreview, type Preview, type PreviewQuestion } from "./preview";
 import { fieldsOf, showValue, type Values } from "../records/source-values";
 import { sourceHref } from "../records/source-editor";
+import { DateField } from "../date-field";
 
 export type IndexEntry = { id: string; kind: Review["kind"]; started: string; saved: boolean; unresolved: boolean };
 export type Decision = { action: string; ids?: string[]; value?: string; alias?: boolean; remember?: boolean; block?: string; details?: Record<string, string> };
@@ -54,7 +55,7 @@ function DateEdit({ member, decide, review }: { member: Member; decide: Decide; 
     {member.excerpt && <blockquote>{member.excerpt}</blockquote>}
     <Evidence label="Saved session and activities" value={member.values} />
     <div className="choices">
-      <label>New date for {member.label}<input type="date" value={day} onChange={e => setDay(e.target.value)} /></label>
+      <DateField label={`New date for ${member.label}`} past value={day} onChange={e => setDay(e.target.value)} />
       {member.saved && <label>Block after edit<select value={block} onChange={e => setBlock(e.target.value)}>
         <option value="">Use date</option><option value="none">Leave unassigned</option>
         {review.blocks.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -109,7 +110,7 @@ function Answer({ review, question: q, decide }: { review: Review; question: Que
       <Evidence label="Original reviewed value" value={record.original} />
       <Evidence label="Current saved value" value={record.current} />
       <RecordDetails record={record} />
-      {q.target && <p>Affected · {Object.values(q.target).join(" · ")}</p>}
+      {q.target && Object.keys(q.target).length > 0 && <p>Affected · {Object.values(q.target).join(" · ")}</p>}
       {q.proposed && Object.keys(q.proposed).length > 0 && <p>Proposed · {Object.values(q.proposed).join(" ")}</p>}
       {!record.current && <Correction record={record} decide={decide} />}
       {record.fragment && <label>Attach as a note to
@@ -129,6 +130,7 @@ function Answer({ review, question: q, decide }: { review: Review; question: Que
       </details>
     </>}
     {["load_unit", "fallback"].includes(q.code) && <p>Skip keeps confirmed reps without a comparable load.</p>}
+    {q.code === "rpe" && <p>Skip keeps the note and leaves the sets unrated.</p>}
     {q.code === "extra_set" && <p>Skip keeps the note and omits the additional set.</p>}
     {q.code === "match" && <p>Update replaces the saved entry. Skip omits this incoming entry.</p>}
     {q.library && <label><input type="checkbox" checked={alias} onChange={e => setAlias(e.target.checked)} />
@@ -136,7 +138,9 @@ function Answer({ review, question: q, decide }: { review: Review; question: Que
     {["load_unit", "fallback"].includes(q.code) && <label><input type="checkbox" checked={remember}
       onChange={e => setRemember(e.target.checked)} /> Remember unit for this exercise</label>}
     {q.edit && q.code !== "unrecognized" && <div className="choices">
-      <label>{q.edit}<input type={["date", "closure"].includes(q.code) ? "date" : "text"} value={text} onChange={e => setText(e.target.value)} /></label>
+      {["date", "closure"].includes(q.code) ?
+        <DateField label={q.edit} past={q.code === "date"} value={text} onChange={e => setText(e.target.value)} /> :
+        <label>{q.edit}<input value={text} onChange={e => setText(e.target.value)} /></label>}
       <button disabled={!text.trim()} onClick={() => answer(text)}>Correct</button>
     </div>}
     {choices.length > 5 || matches.length > 1 ? <>
