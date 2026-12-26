@@ -886,9 +886,13 @@ test("import review offers a suggested year and confirms a rating from the note"
     message: "Save effort for Bench? Set 1 · RPE 8–9.",
     choices: [{ value: "accept", label: "Save effort" }, { value: "skip", label: "Skip" }] };
   const answers = [];
+  const years = [];
   const { ui, user, button, heading, window } = await render(t, beta, ...Array(7), (url, options) => {
     if (url === "/api/imports") return Response.json([]);
-    if (url.endsWith("/preview")) return Response.json({ ...base, records: [record], questions: [date] });
+    if (url.endsWith("/preview")) {
+      years.push(JSON.parse(options.body).import_year);
+      return Response.json({ ...base, import_year: years.at(-1), records: [record], questions: [date] });
+    }
     answers.push(JSON.parse(options.body).decisions[0].value);
     const set = { position: 1, load: { kind: "weight", value: "100", unit: "lb" }, original_result: "5",
       rpe: answers.length > 1 ? answers.at(-1) : undefined };
@@ -901,8 +905,11 @@ test("import review offers a suggested year and confirms a rating from the note"
   const file = new window.File(["test"], "trial.txt", { type: "text/plain" });
   file.arrayBuffer = async () => new TextEncoder().encode("test").buffer;
   await user.upload(ui.getByLabelText("Text file"), file);
+  await user.type(ui.getByLabelText("Import year (optional)"), "2026");
   await user.click(button("Preview text file"));
   await heading(/looks mistyped. Suggested date 2026-12-05/);
+  assert.ok(ui.getByText("Import year · 2026"));
+  assert.deepEqual(years, [2026]);
   await user.click(button("Use suggested date"));
   await heading(/Save effort for Bench/);
   assert.ok(ui.getByText("Proposed · 8–9"));

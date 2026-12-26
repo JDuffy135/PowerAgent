@@ -148,16 +148,29 @@ def decide(plan, command):
                 check(not item.get("target"), "Edit a live record through the source editor.")
                 section = dict(workouts="Workouts", nutrition="Nutrition", measurements="Measurements",
                                bodyweight="Bodyweight")[plan.kind]
-                fixed = parse_text(plan.kind, section + "\n" + value, account_unit=(state.get("fallback") or {}).get("unit", "lb"))
+                before = entries[key]["record"]
+                kept = settled_year(before, item)
+                fixed = parse_text(plan.kind, section + "\n" + value, import_year=kept or state.get("import_year"),
+                                   account_unit=(state.get("fallback") or {}).get("unit", "lb"))
                 check(len(fixed["records"]) == 1 and not fixed["questions"] and
                       not fixed["coverage"]["counts"]["unrecognized"] and not fixed["coverage"]["counts"]["outside"]
                       and len(fixed["records"][0].get("readings", [])) <= 1,
                       "Enter one complete dated entry with clear units and results.")
-                item.update(replacement=dict(fixed["records"][0], id=key), issues=[], answers={})
+                fixed = dict(fixed["records"][0], id=key)
+                if kept and fixed.pop("year_from_import", False):
+                    fixed.update({name: True for name in ("year_from_import", "year_inferred") if before.get(name)})
+                item.update(replacement=fixed, issues=[], answers={})
                 item.pop("date", None)
     if action not in {"position", "summary"}:
         state["summary"] = False
     return selected
+
+
+def settled_year(record, item):
+    """The year this entry already has, unless its date is still in question."""
+    decided = item["answers"].get("date", {}).get("value")
+    if record.get("logged_on") and decided != "skip" and (decided or not record.get("date_check")):
+        return int(record["logged_on"][:4])
 
 
 def set_date(item, value):
@@ -220,7 +233,8 @@ def load(account, key):
         items.sort(key=lambda item: item["sequence"])
         moves = {k: m for item in items for k, m in item.get("moves", {}).items()}
         state = dict(items=items, passages=list(passages.values()), coverage=receipt["coverage"],
-                     fallback=receipt["fallback"], review_units=receipt["review_units"], kind=KINDS[kind],
+                     fallback=receipt["fallback"], import_year=receipt.get("import_year"),
+                     review_units=receipt["review_units"], kind=KINDS[kind],
                      position=0, moves=moves, confirmed=receipt.get("confirmed", []), summary=False)
     return revision, state, receipt
 
@@ -280,7 +294,7 @@ def change(key: UUID, command: Command, account: Owner, expected: ExpectedAccoun
     Writer(plan, key).apply(selected if receipt else None)
     if not receipt:
         receipt = dict(totals=report["totals"], coverage=report["coverage"], fallback=state["fallback"],
-                       review_units=report["review_units"], confirmed=state["confirmed"])
+                       import_year=state.get("import_year"), review_units=report["review_units"], confirmed=state["confirmed"])
     db.execute("UPDATE uploads SET review=NULL,receipt=%s WHERE user_id=%s AND id=%s", (Jsonb(receipt), owner, key))
     revision, state, receipt = load(account, key)
     return view(build_plan(account, state), key, revision, receipt)

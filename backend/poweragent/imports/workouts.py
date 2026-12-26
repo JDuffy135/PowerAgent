@@ -5,7 +5,7 @@ from decimal import Decimal
 import re
 
 from poweragent.imports import effort
-from poweragent.imports.text import NUMBER, WEIGHT_UNIT, date_prefix, measure, normalized_key, weight_unit
+from poweragent.imports.text import NUMBER, WEIGHT_UNIT, measure, normalized_key, source_date, weight_unit
 
 REPS = re.compile(r"^(?:reps?|results?|sets?)\s*:\s*(.*)$", re.I)
 NOTES = re.compile(r"^(?:notes?|comments?)\s*:\s*(.*)$", re.I)
@@ -200,7 +200,7 @@ def sessions_from_source(preview, items):
                 session = occurrence = group = None
             continue
         value = source.text
-        dated, rest = date_prefix(value, source.year)
+        dated, rest = source_date(value, source)
         if dated is not None:
             record = {"id": source.id, "sources": [source.id], "notes": [], "activities": [],
                       **dated, **session_heading(rest)}

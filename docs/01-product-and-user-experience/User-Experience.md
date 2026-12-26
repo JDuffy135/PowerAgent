@@ -76,6 +76,8 @@ If the file has no section headings, the [selected tab decides](../03-data-entry
 
 Under **Bodyweight**, extract only explicit weigh-in entries. Ignore workout notes even if they describe a weigh-in. Show when a [monthly reading](../02-training-records-and-their-meaning/Profile-and-Body-Tracking.md#bodyweight-imports) defaults to the first of the month. If that date is occupied, report the monthly reading as skipped.
 
+Show **Import year (optional)** on every tab, blank by default. Explain that it fills in dates [written without a year](../03-data-entry-and-integrity/Entry-Import-and-Review.md#import-year) in this file. Show the chosen year in the preview and label each date that used it.
+
 Show **Weight unit for unmarked entries** with the account default and a choice of lb or kg for this file. Label which values would use it. Label each interpretation with its source, including exercise context, confirmed exercise preference or fallback. Offer an optional per-exercise preference in the library. Never let an upload override replace a higher-priority source. Review malformed and conflicting units separately.
 
 1. Show progress for the selected type. Ignore unrelated sections, including their ambiguities. Keep an incidental weigh-in in the original workout note without creating a bodyweight record.

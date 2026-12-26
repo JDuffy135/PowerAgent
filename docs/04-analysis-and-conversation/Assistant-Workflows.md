@@ -66,7 +66,7 @@ flowchart TB
 
 | Workflow | What must survive a pause | Where to resume |
 | --- | --- | --- |
-| Import review | Upload ID, selected tab, effective weight fallback, parsing progress, coverage and unresolved passages, source occurrences, shared-date decisions, pending items, group membership, other decisions, review position, and summary version | The current item or summary in **Upload → Resume import** |
+| Import review | Upload ID, selected tab, effective weight fallback, import year, parsing progress, coverage and unresolved passages, source occurrences, shared-date decisions, pending items, group membership, other decisions, review position, and summary version | The current item or summary in **Upload → Resume import** |
 | Deferred review | Saved upload, outstanding item, supporting excerpt, and current target revision if one exists | **Upload → Unresolved items** |
 | Chat clarification | Conversation and message IDs, original question, resolved references, date anchor, filters, and the remaining ambiguity | The same conversation, with the question and options visible |
 | Optional Chat correction | The exact record, field, units, original and proposed values, and reviewed revision | A current preview requiring confirmation |

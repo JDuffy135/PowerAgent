@@ -10,7 +10,7 @@ type Result = { position: number; round?: number; load: Load; duration?: Quantit
   original_result?: string; outcome?: string; pending_result?: boolean; rpe?: string };
 type Activity = { id: string; label: string; kind: string; group?: string; group_kind?: string;
   duration?: Quantity; distance?: Quantity; notes?: string; skipped?: boolean; sets: Result[] };
-export type RecordPreview = { id: string; logged_on: string | null; original_date?: string; date_precision?: string; year_inferred?: boolean;
+export type RecordPreview = { id: string; logged_on: string | null; original_date?: string; date_precision?: string; year_inferred?: boolean; year_from_import?: boolean;
   label: string; sources: string[]; notes?: string | string[]; activities?: Activity[]; week?: number;
   days?: number[]; unassigned?: boolean; block_label?: string; weight?: Quantity; time?: string;
   readings?: Quantity[]; condition?: string; supplied_kcal?: string; estimated_kcal?: string;
@@ -21,11 +21,11 @@ export type PreviewQuestion = { id: string; key?: string; code: string; message:
   target?: { round?: number; result?: string; records?: string[] }; proposed?: { value?: string; load?: string;
   unit?: string; rpe?: string; reported_reps?: string; outcome?: string; full_reps?: number } };
 export type Preview = { records: RecordPreview[]; questions: PreviewQuestion[]; passages: Passage[];
-  fallback?: { unit: string; basis: string }; coverage: { lines: number; passages: number;
+  fallback?: { unit: string; basis: string }; import_year?: number | null; coverage: { lines: number; passages: number;
     counts: Record<string, number> } };
 type Suggestion = { label: string; source: string; quote: string };
-type Draft = { review?: Review; decisions?: Decision[]; file?: File; unit?: string; busy?: boolean; error?: string; preview?: Preview;
-  payload?: { kind: Kind; text: string; weight_unit: string | null } };
+type Draft = { review?: Review; decisions?: Decision[]; file?: File; unit?: string; year?: string; busy?: boolean; error?: string; preview?: Preview;
+  payload?: { kind: Kind; text: string; weight_unit: string | null; import_year: number | null } };
 type SuggestionState = { busy?: boolean; result?: Suggestion | null; error?: string };
 
 const dispositions = {
@@ -53,7 +53,8 @@ export function RecordDetails({ record }: { record: RecordPreview }) {
       {record.original_date && ` · ${record.original_date}`}
       {record.date_precision === "month" && " · first day defaulted"}
       {record.date_precision === "approximate" && " · approximate date"}
-      {record.year_inferred && " · year taken from nearby dates"}</p>
+      {record.year_inferred && " · year taken from nearby dates"}
+      {record.year_from_import && " · import year"}</p>
     {record.unassigned && <p>Unassigned</p>}
     {record.block_label && <p>{record.block_label}{record.week && ` · Week ${record.week}`}
       {Boolean(record.days?.length) && ` · Days ${record.days!.join(", ")}`}</p>}
@@ -125,6 +126,7 @@ function PreviewReport({ preview, kindLabel, suggest, suggestions }: { preview: 
     {preview.records.length === 0 && !preview.questions.length && !preview.coverage.counts.unrecognized &&
       <p>No matching {kindLabel.toLowerCase()} entries. Try another upload type.</p>}
     {preview.fallback && <p>Weight fallback · {preview.fallback.unit} ({preview.fallback.basis})</p>}
+    {preview.import_year && <p>Import year · {preview.import_year}</p>}
     <details open><summary>Coverage report · {preview.coverage.passages} passages on {preview.coverage.lines} nonblank lines</summary>
       <ul>{Object.entries(dispositions).map(([key, label]) => <li key={key}>{label} · {preview.coverage.counts[key]}</li>)}</ul>
       <label>Source passages
@@ -269,7 +271,8 @@ export function ImportPreview({ username, kind, kindLabel, active, refresh }: {
       if (bytes.byteLength !== current.file.size) throw Error("Incomplete coverage. Read the file again before continuing.");
       const raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       if (controller.signal.aborted) return;
-      const payload = { kind, text: raw, weight_unit: kind === "workouts" ? current.unit || null : null };
+      const payload = { kind, text: raw, weight_unit: kind === "workouts" ? current.unit || null : null,
+        import_year: current.year ? Number(current.year) : null };
       const preview = await accountRequest<Preview & Review>(username, "imports/preview", controller.signal, { ...payload, stage: true }, 60000);
       if (!controller.signal.aborted) update({ preview, payload, review: preview.id ? preview : undefined, decisions: [] });
     } catch (error) {
@@ -332,6 +335,11 @@ export function ImportPreview({ username, kind, kindLabel, active, refresh }: {
           <option value="kg">Kilograms (kg)</option>
         </select>
       </label>}
+      <label>Import year (optional)
+        <input type="number" min={1900} max={new Date().getFullYear()} step={1} value={current.year ?? ""} disabled={current.busy}
+          aria-describedby={`import-year-${kind}`} onChange={e => { clear(); update({ year: e.target.value }); }} />
+      </label>
+      <p id={`import-year-${kind}`}>Used for every date in this file written without a year. Leave blank to work it out from nearby dates or ask.</p>
       <button disabled={current.busy || !current.file}>{current.busy ? "Reading file…" : "Preview text file"}</button>
       {current.preview && <button type="button" onClick={() => { clear(); update({ file: undefined }); }}>Discard preview</button>}
     </form></>}

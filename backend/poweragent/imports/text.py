@@ -87,6 +87,14 @@ def date_prefix(value, year=None):
             "date_precision": "approximate" if "~" in original else "day"}, value[match.end():].lstrip(" \t:–—-")
 
 
+def source_date(value, source):
+    """Read a date in the context of its passage and note when the upload's import year completed it."""
+    dated, rest = date_prefix(value, source.year)
+    if dated and dated["logged_on"] and source.import_year and not written_date(dated["original_date"])[0]:
+        dated["year_from_import"] = True
+    return dated, rest
+
+
 def date_first(value):
     """Read "Bodyweight Jan 1: 191 lb" as "Jan 1 Bodyweight: 191 lb"."""
     label = LABEL_FIRST.match(value)
@@ -117,6 +125,8 @@ class Passage:
     year: int | None = None
     unit: str | None = None
     title_year: int | None = None
+    # The year came from the lifter's setting for this upload, not from the file.
+    import_year: bool = False
     inferred: bool = False
     # Why the date needs review, with the likeliest date when the file or the calendar suggests one.
     date_check: dict | None = None
@@ -229,7 +239,7 @@ def unlabeled(items, selected):
     return ("entries" if workouts else "all") if readable else None
 
 
-def classify(items, selected="workouts"):
+def classify(items, selected="workouts", import_year=None):
     kind = None
     year = unit = title = None
     tab = unlabeled(items, selected)
@@ -271,6 +281,9 @@ def classify(items, selected="workouts"):
             _, rest = date_prefix(value, year)
             if match := INLINE_KIND.match(rest):
                 item.context = kind_for(match[1])
+        # A year on the date or in a heading is closer evidence. A log title is not.
+        if import_year and not item.year:
+            item.year, item.import_year = import_year, True
 
 
 def mark_structure(items, kind):
@@ -478,7 +491,7 @@ def parse_body(preview, items, *, occupied_dates):
             current_date = current_header = None
         if source.disposition != "unrecognized":
             continue
-        dated, rest = date_prefix(date_first(source.text), source.year)
+        dated, rest = source_date(date_first(source.text), source)
         if dated is not None:
             current_date, current_header = dated, source
             if not rest:
@@ -487,7 +500,7 @@ def parse_body(preview, items, *, occupied_dates):
         inline = INLINE_KIND.match(rest)
         if inline:
             rest = rest[inline.end():]
-            if not dated and (inline_date := date_prefix(rest, source.year))[0]:
+            if not dated and (inline_date := source_date(rest, source))[0]:
                 current_date, rest = inline_date
                 current_header = source
         effective_date = current_date
@@ -500,6 +513,8 @@ def parse_body(preview, items, *, occupied_dates):
             effective_date = {"logged_on": first,
                               "original_date": month[0].rstrip(": ="), "date_precision": "month",
                               "day_defaulted": True}
+            if first and source.import_year and not month["year"]:
+                effective_date["year_from_import"] = True
             rest = rest[month.end():]
         base = {**(effective_date or {"logged_on": None, "date_precision": None}),
                 "id": source.id, "sources": [source.id], "label": None}
@@ -602,11 +617,12 @@ def parse_body(preview, items, *, occupied_dates):
                             source, record=base["id"], related=tuple(s for _, s in records if s is not source))
 
 
-def parse_text(kind, text, *, account_unit="lb", override=None, exercise_units=None, occupied_dates=()):
+def parse_text(kind, text, *, account_unit="lb", override=None, exercise_units=None, occupied_dates=(),
+               import_year=None):
     from poweragent.imports.workouts import parse_workouts
 
     items = inventory(text)
-    classify(items, kind)
+    classify(items, kind, import_year)
     mark_structure(items, kind)
     heads, today = dated_heads(items, kind), date.today()
     flag_years(heads, today)
@@ -618,5 +634,6 @@ def parse_text(kind, text, *, account_unit="lb", override=None, exercise_units=N
         parse_workouts(preview, items, exercise_units or {}, override, account_unit)
     else:
         parse_body(preview, items, occupied_dates=occupied_dates)
-    return preview.result(items, {"unit": override or account_unit, "basis": "upload" if override else "account"}
-                          if kind == "workouts" else None)
+    result = preview.result(items, {"unit": override or account_unit, "basis": "upload" if override else "account"}
+                            if kind == "workouts" else None)
+    return {**result, "import_year": import_year}

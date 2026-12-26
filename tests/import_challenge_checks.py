@@ -184,6 +184,41 @@ def mistyped_years(c):
     print("Mistyped years were suggested, kept, corrected or deferred, and an unlabeled weight list imported", flush=True)
 
 
+def import_year(c):
+    """The import year completes every date written without one, also when an entry is corrected."""
+    def start(text, kind="workouts", year=2025, status=200):
+        return c.use("imports/preview", dict(text=text, kind=kind, stage=True, import_year=year), status)
+    entry = "{} Practice\nHatfield press (100 lb)\nReps: {}\n"
+    text = entry.format("3/9", 5) + entry.format("3/4", 5) + entry.format("3/2/2024", 5)
+    r = start(text)
+    assert r["import_year"] == 2025 and "date" not in codes(r), codes(r)
+    assert [x["logged_on"] for x in r["records"]] == ["2025-03-09", "2025-03-04", "2024-03-02"]
+    r = c.step(r, "correct", r["records"][0]["id"], value=entry.format("3/10", 6))
+    r = c.step(c.use("imports/" + r["id"]), "correct", r["records"][2]["id"], value=entry.format("3/3", 7))
+    assert [(x["logged_on"], bool(x.get("year_from_import"))) for x in r["records"]] == [
+        ("2025-03-10", True), ("2025-03-04", True), ("2024-03-03", False)]
+    saved = c.save(c.matched(r))
+    assert saved["import_year"] == 2025
+    assert len(c.records("2025-03-01", last="2025-03-31")) == 2 and len(c.records("2024-03-03")) == 1
+
+    # Without an import year, a correction keeps the year the entry already has. An undecided date still needs one.
+    r = c.start(entry.format("4/9", 5) + entry.format("4/4/2025", 5))
+    r = c.step(r, "correct", r["records"][0]["id"], value=entry.format("4/9", 8))
+    assert (r["import_year"], r["records"][0]["logged_on"], r["records"][0].get("year_inferred")) == (None, "2025-04-09", True)
+    r = c.start("Mar 9: 150g protein 250g carbs 60g fat\nMar 10: 150g protein 250g carbs 60g fat", "nutrition")
+    assert codes(r) == ["date"] * 2
+    edit = dict(action="correct", ids=[r["records"][0]["id"]], value="Mar 9: 160g protein 250g carbs 60g fat")
+    c.post(r, "review", edit, status=422)
+    r = start("Mar 9: 150g protein 250g carbs 60g fat\nMar 10, 0225: 150g protein 250g carbs 60g fat", "nutrition")
+    assert codes(r) == ["date"]
+    c.approve(c.save(r), dict(action="correct", ids=[next(x["id"] for x in r["records"] if x["action"] == "withheld")],
+                              value="Mar 10: 170g protein 250g carbs 60g fat"))
+    assert [x["logged_on"] for x in c.records("2025-03-01", "nutrition", "2025-03-31")] == ["2025-03-10", "2025-03-09"]
+    for year in (202, 2999):
+        start(text, year=year, status=422)
+    print("An import year completed dates, corrections and deferred entries, and left typed years alone", flush=True)
+
+
 def unread_text(c):
     """Nothing the parser cannot read disappears. Results under other labels stay visible."""
     text = """2024-05-10 Practice
@@ -504,6 +539,7 @@ def verify_challenges(request, host, sql, foreign):
     pair_inside_a_group(account("challenge-groups"))
     effort_ratings(account("challenge-effort"))
     mistyped_years(account("challenge-years"))
+    import_year(account("challenge-import-year"))
     paused = unread_text(c)
     read_failures(c, host)
     paused_defaults(c)

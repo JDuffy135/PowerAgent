@@ -204,7 +204,8 @@ class Writer:
             item["passages"] = [p for p in self.plan.state["passages"] if p["id"] in item["sources"]]
             pending = Jsonb(item)
         decisions = Jsonb(dict(action=e["action"], answers=item["answers"], date=item.get("date"),
-                               fallback=self.plan.state.get("fallback"), sources=item["sources"]))
+                               fallback=self.plan.state.get("fallback"),
+                               import_year=self.plan.state.get("import_year"), sources=item["sources"]))
         column = REVISION_KEYS[kind]
         if occurrence:
             self.db.execute(f"""UPDATE source_occurrences SET {column}=%s,pending=%s,decisions=%s

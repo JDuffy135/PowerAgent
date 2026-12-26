@@ -8,8 +8,8 @@
 | --- | --- |
 | Stage | Phases 01–19 implemented. The Phase 20 evaluation ran on the owner's Ubuntu desktop on 2026-12-26. PowerAgent is not release ready while the Mac checks are open. |
 | Completed implementation phases | 17 of 20 signed off (01–12 and 14–18). Phases 13, 19 and 20 wait for checks on the owner's Mac. |
-| Active phase | Phase 20, waiting for the Mac checks. The owner committed the phase on 2026-12-26. The [final review](#final-review) and the [owner's answers](#owner-answers) followed. Both are uncommitted. |
-| Last completed work | [Changes from the owner's answers](#owner-answers), after the [final review](#final-review) |
+| Active phase | Phase 20, waiting for the Mac checks. The owner committed the phase on 2026-12-26. The [final review](#final-review) and the [owner's answers](#owner-answers) followed in `10976fa`. The [import year](#import-year) is uncommitted. |
+| Last completed work | [Import year](#import-year) for dates written without one, at the owner's request |
 | Next phase | None. Phase 20 is the last one. |
 | First action | Install on the desktop, follow [Open PowerAgent from the Mac](../README.md#open-poweragent-from-the-mac) and repeat the [open checks](#open-before-release). |
 | Known blockers | No agent can operate the Mac. The Mac's address is needed for `LAN_CLIENTS`. |
@@ -238,6 +238,7 @@ Run the complete local release suite on a recorded build and model configuration
   - `paused`, `spoto` and `deficit` sets become separate exercises, following the existing rule for deficit and Spoto work.
   - A listed load on hangs and planks is added weight.
   - An exercise marked only `N/A` raises no set count question.
+- **Import year.** On 2026-12-26 the owner asked for an optional year per upload that completes every date written without one. `classify` in [the inventory](../backend/poweragent/imports/text.py) applies it after a written year and a heading year, and ahead of nearby dates and the log title. The staged review, receipt and occurrence decisions store `import_year` in existing JSON columns, so no migration is needed. Records that used it carry `year_from_import`. **Correct entry** first keeps the year of an entry whose date is settled (`settled_year` in [the review](../backend/poweragent/imports/review.py)), then uses the import year.
 - **Phase 13 checkpoints.** The browser requests staging with the preview. [Migration 011](../backend/migrations/011_import_review.sql) extends existing owner-scoped uploads and occurrences. [LangGraph](../backend/poweragent/imports/plan.py) runs synchronously in the API with explicit PostgreSQL checkpoints between decisions. The worker takes no part in imports. Staging keeps selected passages, captured fallback, decisions and position in the database, without a separate file or filename. Cancel deletes the draft. Save clears it and retains counts, decisions and relevant evidence. Independent deferred items retain the inputs needed to review them.
 - **Phase 13 commits.** [Review service](../backend/poweragent/imports/review.py) locks the account and rebuilds the plan against current rows before accepting the displayed summary. The upload ID identifies the save. A repeat returns the persisted receipt. [Writer](../backend/poweragent/imports/write.py) shares validation and revision logic with manual entry. A pending field can reference stable activity and set IDs. The editor retains the original source separately from later corrections. A pending approval is previewed before it writes. The browser rechecks the upload after a lost acknowledgement.
 - **Phase 14 analytics.** [Calculations](../backend/poweragent/analytics/training_math.py) are pure functions over entered quantities as exact fractions. [Analytics services](../backend/poweragent/analytics/services.py) read accepted rows, apply dated settings and round only for display. A shared lock on the account row keeps the separate reads consistent with concurrent saves. Nothing is cached, so a correction, deletion or deferred approval changes the next result. Phase 15 charts and Phase 17 Chat call these services instead of repeating the calculations. No migration was needed.
@@ -330,6 +331,11 @@ Run the complete local release suite on a recorded build and model configuration
 - **Corrected in the final review.** See the [list and evidence](#final-review).
 - **Files without headings.** The selected tab decides what dated entries are. A line that does not read as that type is listed as unrecognized, or as outside the type when the file also holds workouts.
 - **Lost response for a new exercise.** The exercise form keeps one creation key while open. If a save succeeds, its response is lost and the draft is then edited, the retry opens the exercise as first saved. The result is visible and can be edited.
+- **Open import bugs.** Found on 2026-12-26. The owner deferred the first two. The third awaits a decision.
+  - Assigning a lone paired result, such as the last round of `15/12, 14/11, 12`, saves its reps without the listed load. See `pairing` in [the plan](../backend/poweragent/imports/plan.py).
+  - A squat note such as “cut high” is not recognized as a depth problem. See [workout parsing](../backend/poweragent/imports/workouts.py).
+  - **Correct entry** refuses any text that would raise a question of its own, including a note with “RPE 8”.
+- **Import year across New Year.** The year applies to every date without one, so entries from the other year need it written out. Only a result in the future is questioned.
 - **Mistyped years.** Imports and forms suggest a date for an impossible year. A wrong but plausible year is questioned only in an import, and only between close neighbors. At the start or end of a file, or in a form, 2025 typed for 2026 is saved as written.
 - **Memory wording.** The vocabulary behind automatic memories is English and finite. A commitment that names neither a training topic nor a library exercise needs “I prefer …” or a restatement. A remark that happens to name a training topic can still be kept. **Forget** removes it.
 - **Deployment limits.** No upgrade of a populated separate database was exercised. Only an up-to-date one was checked. Swap and hibernation are outside `STORAGE_DIR`. A disconnected database failed at once in the test and a frozen one after 3 seconds. By its settings an established connection can take up to about 20 seconds.
@@ -348,7 +354,7 @@ The development build uses digest-pinned images. Verified versions were Node 22.
 | Start and stop | `scripts/start` (`--build` after a code change) and `scripts/stop`. Start prints the addresses, certificate fingerprint and model status, or one reason for refusing. |
 | Check HTTPS | `curl --cacert .private/root.crt https://localhost:8443/api/health` returns status ok. |
 | Deployment checks | `scripts/test-deployment` runs the Phase 19 checks in a disposable project in about three minutes. |
-| Automated checks | `scripts/test-db` checks populated upgrades through schema 14, row security, revisions, precision and copy safeguards. `scripts/smoke` checks authentication, setup, profile edits, the exercise library, training periods, manual workouts, manual body tracking and nutrition, source corrections, deletion, retries and isolation over HTTPS and recreates the disposable installation. It also exercises import review, restart, rollback and replay, the A11–A12 analytics services, the A15–A16 search checks and the [Chat](../tests/chat_checks.py) and [memory checks](../tests/memory_checks.py) including recovery, forgetting, rebuilding search and isolation after restart. `PYTHONPATH=backend python3 tests/training_math_checks.py` runs the 25 calculation checks on the host and `tests/search_text_checks.py` the five search wording checks. `tests/preview_checks.py` runs the fifteen parser checks. `PYTHONPATH=backend python3 tests/chat_date_checks.py` checks the Dec 24 and Nov 30 calendar examples and experiment windows. `scripts/rebuild-search` rebuilds the meaning index of a running installation. For the frontend build and twenty-five jsdom tests run `npm ci --no-audit && npm test` in [frontend](../frontend/) with Node 22 (also passed locally with Node 22.24.0 and 22.22.2). The desktop's system Node 18 cannot load the jsdom dependency. |
+| Automated checks | `scripts/test-db` checks populated upgrades through schema 14, row security, revisions, precision and copy safeguards. `scripts/smoke` checks authentication, setup, profile edits, the exercise library, training periods, manual workouts, manual body tracking and nutrition, source corrections, deletion, retries and isolation over HTTPS and recreates the disposable installation. It also exercises import review, restart, rollback and replay, the A11–A12 analytics services, the A15–A16 search checks and the [Chat](../tests/chat_checks.py) and [memory checks](../tests/memory_checks.py) including recovery, forgetting, rebuilding search and isolation after restart. `PYTHONPATH=backend python3 tests/training_math_checks.py` runs the 25 calculation checks on the host and `tests/search_text_checks.py` the five search wording checks. `tests/preview_checks.py` runs the sixteen parser checks. `PYTHONPATH=backend python3 tests/chat_date_checks.py` checks the Dec 24 and Nov 30 calendar examples and experiment windows. `scripts/rebuild-search` rebuilds the meaning index of a running installation. For the frontend build and twenty-five jsdom tests run `npm ci --no-audit && npm test` in [frontend](../frontend/) with Node 22 (also passed locally with Node 22.24.0 and 22.22.2). The desktop's system Node 18 cannot load the jsdom dependency. |
 | Bounded frontend tests | In [frontend](../frontend/) with Node 22: `systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 npm test`. Passed 25/25 in about 25 seconds. |
 | Live model trials | `POWERAGENT_CHECK_MODELS=1 POWERAGENT_TEST_CHAT_MODEL=qwen3:4b scripts/smoke` downloads the models into a disposable volume and removes them afterwards. |
 | Docker group | If the socket is denied, prefix a command with `sg docker -c '…'`. |
@@ -361,12 +367,29 @@ The development build uses digest-pinned images. Verified versions were Node 22.
 
 | Handoff item | Latest update |
 | --- | --- |
-| Session | 2026-12-26 · Final review of the whole application on base `f1e298e`, then the changes from the [owner's answers](#owner-answers). Uncommitted. All data was synthetic. |
+| Session | 2026-12-26 · [Import year](#import-year) on base `10976fa`. Uncommitted, at the owner's request. All test data was synthetic. |
 | Verdict | Not release ready. The [open checks](#open-before-release) on the Mac and with the personal log remain. |
-| Changed | See the [final review](#final-review) and [owner answers](#owner-answers) for each change, its files and its check. The specifications for import, dates, effort, scope, experience and evaluation were updated together. |
-| Not done | Live model trials on this code. Anything on the Mac. The intact personal log. A fresh Ubuntu reboot. |
-| Upgrade | No new migration. Existing installations need `scripts/start --build` once. No PowerAgent installation existed on the desktop during the review. |
-| Next action | The owner reviews and commits the changes, then asks for synthetic files for a first manual test. Do not create them before that request. Then install, complete the [open checks](#open-before-release) from the Mac, and record them here. |
+| Changed | Importer, review, upload form, their checks, and the import, experience, scope, data, workflow and evaluation specifications. |
+| Not done | `scripts/test-db` and `scripts/test-deployment` were not repeated, because no schema or deployment file changed. Live models and the Mac were not checked. |
+| Upgrade | No new migration. Existing installations need `scripts/start --build` once. |
+| Next action | The owner reviews and commits the change, then tests with the synthetic files on the `test-data` branch. The [open import bugs](#5-known-issues-and-technical-debt) wait for a request. |
+
+### Import year
+
+Before this change, **Correct entry** refused a workout whose heading had no year, which is how most of the owner's log is written.
+
+| Behavior | Where | Check |
+| --- | --- | --- |
+| An optional year completes every date without one on all four tabs. Written and heading years stay. | [Inventory](../backend/poweragent/imports/text.py), [request](../backend/poweragent/imports/preview.py), [form](../frontend/src/imports/preview.tsx) | [Parser](../tests/preview_checks.py), [challenges](../tests/import_challenge_checks.py), [interface](../frontend/tests/shell.test.mjs) |
+| Corrections accept a date without a year, also after pausing or saving. | [Review](../backend/poweragent/imports/review.py) | Challenges |
+
+| Suite | Result |
+| --- | --- |
+| `scripts/smoke` with controlled model replies | Passed |
+| Host checks | Calculation, wording, calendar and 16 parser checks passed |
+| Frontend tests in the pinned Node 22 image, 4 GB limit | 25/25 passed |
+| Chrome at 1280 × 900 and 390 × 844 | Previewed a nutrition file with import year 2026 and corrected an entry without typing a year |
+| Owner's log, parsed on the host only | With and without 2026, 298 sessions and the same single date question. Nothing was stored. |
 
 ### Final review
 
@@ -400,7 +423,7 @@ Two earlier smoke runs on the edited code failed. One used a new test fixture th
 
 #### Owner answers
 
-On 2026-12-26 the owner answered the four questions from this review. The changes are uncommitted, on top of the fixes above. See [the decisions](#4-established-implementation-decisions).
+On 2026-12-26 the owner answered the four questions from this review. The changes were committed in `10976fa`, on top of the fixes above. See [the decisions](#4-established-implementation-decisions).
 
 | Decision | Where | Check |
 | --- | --- | --- |

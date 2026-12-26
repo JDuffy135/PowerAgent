@@ -39,6 +39,21 @@ When a file has no section heading, the selected tab names its type. “Jan 1, 2
 
 An unreadable file and a readable file with no matching entries need different messages. For the former, explain the problem and offer another file. For the latter, name the selected type and offer to change tabs. Neither outcome should imply that records were saved.
 
+### Import year
+
+An upload can carry an optional **Import year**. It starts blank and applies to that file only. When it is set, every date written without a year takes it, on all four tabs and without a question. Label those dates **import year**.
+
+Use the closest evidence for the year:
+
+1. The year written with the date.
+2. A year in the section heading above it, such as “Bodyweight 2025”.
+3. The import year.
+4. Without an import year, nearby dates and the log title for workouts, as described in [what warrants review](#what-warrants-review). Other tabs suggest a year and ask.
+
+An import year overrides nearby dates and the log title. In a file that crosses New Year, write the year on the entries from the other year or leave the field blank. A completed date that falls in the future or does not exist is still questioned. Accept 1900 through the current year.
+
+Keep the import year with the review, so it survives a pause and covers deferred entries. It also completes a date typed without a year in **Correct entry**. An entry whose date is already settled keeps its own year there, even if the import year was blank.
+
 ### Weight units in text
 
 First identify what each number describes. Keep a performed load separate from individual plate denominations, an approximate conversion, a prior performance, a goal or a prescription. A kg plate breakdown can explain a total recorded in pounds. A note about last week’s PR cannot set today’s unit. Never count the same weight twice.
@@ -104,7 +119,7 @@ The owner identified a date error in each pair of rides labeled April 19 and Jul
 
 | Example | Expected handling |
 | --- | --- |
-| Late 2025 entries in a file titled “Lifting 2026” | Preserve explicitly supplied years. Give an undated year to a session from the nearest dated session in the file, and label it as taken from nearby dates. Ask when the neighbors disagree, the gap exceeds 120 days, the result falls in the future, or the title names a year the file does not contain. A title alone sets the year only if the sessions do not cross New Year. |
+| Late 2025 entries in a file titled “Lifting 2026” | Preserve explicitly supplied years. Give an undated year to a session from the nearest dated session in the file, and label it as taken from nearby dates. When an [import year](#import-year) is set, use it instead. Ask when the neighbors disagree, the gap exceeds 120 days, the result falls in the future, or the title names a year the file does not contain. A title alone sets the year only if the sessions do not cross New Year. |
 | `12/5/0202` among December 2026 sessions, or `2006`, `2025` or `2062` where the sessions on both sides are from 2026 | Suggest the same month and day in the year that fits the nearest dated entries, never in the future, and show why. Save nothing until the lifter accepts it, enters another date or keeps the date as written. An impossible year cannot be kept. With no other dated entry, suggest the latest date it could be. Question a valid year only when the date is in the future, or when it is more than 120 days from close neighbors on both sides and the suggested year is not. Make the same suggestion where a missing year has to be asked about. |
 | `BENCH PRESS (185) / TRICEP EXTENSIONS (60)` with `5/18` | Read each load with the exercise written beside it. Bench has 185 lb and the extensions have 60 lb. Never move a load to the other member. If only one member lists a load, leave the other without one. |
 | Nov 16 bench header `225x1, 210x1, 190x3` and five rep results | Read three sets at 190 from the combined evidence. The planned 235 lb press and 275 lb unrack are not completed presses. |

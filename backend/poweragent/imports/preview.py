@@ -1,4 +1,5 @@
 """Account-scoped text previews. Optionally start an isolated, durable review."""
+from datetime import date, timedelta
 import json
 from typing import Literal
 
@@ -22,6 +23,7 @@ class PreviewInput(BaseModel):
     kind: Literal["workouts", "nutrition", "bodyweight", "measurements"]
     text: str = Field(max_length=MAX_SOURCE_BYTES)
     weight_unit: Literal["lb", "kg"] | None = None
+    import_year: int | None = None
     stage: bool = False
     suggest: str | None = Field(default=None, max_length=20, pattern=r"^(?:q\d+|\d+\.\d+)$")
 
@@ -63,7 +65,7 @@ def read_preview(account, expected, draft):
             SELECT DISTINCT logged_on FROM weigh_ins WHERE user_id=%s
         """, (account.user_id,))}
     result = parse_text(draft.kind, draft.text, account_unit=unit, override=draft.weight_unit,
-                        exercise_units=exercises, occupied_dates=dates)
+                        exercise_units=exercises, occupied_dates=dates, import_year=draft.import_year)
     if draft.suggest is not None:
         return suggest_import(account, result, draft.suggest)
     if draft.stage:
@@ -122,6 +124,9 @@ async def preview(request: Request, account: Owner, expected: ExpectedAccount):
         draft = PreviewInput.model_validate_json(body)
     except ValidationError:
         raise HTTPException(422, "Choose a readable UTF-8 text file and a valid upload type.") from None
+    # The lifter's calendar can be a day ahead of this host.
+    if draft.import_year is not None and not 1900 <= draft.import_year <= (date.today() + timedelta(days=1)).year:
+        raise HTTPException(422, "Enter an import year from 1900 through this year, or leave it blank.")
     raw = draft.text
     if not raw.strip("\ufeff \r\n\t"):
         raise HTTPException(400, "The text file is empty.")

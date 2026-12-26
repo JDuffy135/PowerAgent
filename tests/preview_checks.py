@@ -259,6 +259,29 @@ Reps: 8/9
         ahead = date.today() + timedelta(days=9)
         self.assertEqual(years(log(f"{ahead.month}/{ahead.day}", date.today().strftime("%m/%d/%Y")))[0], None)
 
+    def test_import_year(self):
+        def read(text, kind="workouts", year=2023):
+            return [(r["logged_on"], bool(r.get("year_from_import"))) for r in self.parse(text, kind, import_year=year)["records"]]
+        def log(*dates):
+            return "\n".join(f"{d} (gym)\n* ROWS (100)\n- Reps: 8" for d in dates)
+        # Every date without a year takes it, whatever its neighbors or the title suggest. Typed years stay.
+        self.assertEqual(read(log("3/9", "3/4")), [("2023-03-09", True), ("2023-03-04", True)])
+        self.assertEqual(read("Lifting 2022\n" + log("1/4", "12/30", "12/28/22")),
+                         [("2023-01-04", True), ("2023-12-30", True), ("2022-12-28", False)])
+        self.assertEqual(read("Workouts\n2022\n" + log("3/9")), [("2022-03-09", False)])
+        for kind, value in (("nutrition", "150g protein 250g carbs 60g fat"), ("bodyweight", "171 lb"), ("measurements", "Chest 39 in")):
+            self.assertEqual(read(f"Mar 9: {value}\nMar 8, 2022: {value}\n3/7\n{value}", kind),
+                             [("2023-03-09", True), ("2022-03-08", False), ("2023-03-07", True)])
+        self.assertEqual(read("Bodyweight\nJAN: 171 lb\nFEB 2022: 172 lb", "bodyweight"),
+                         [("2023-01-01", True), ("2022-02-01", False)])
+        self.assertEqual(read("Bodyweight\nMar 9: 171 lb", "bodyweight", None), [(None, False)])
+        # An impossible day, a mistyped year and a future date are still questioned.
+        self.assertEqual(read(log("2/29", "3/4/0202")), [(None, False), (None, False)])
+        ahead = date.today() + timedelta(days=9)
+        out = self.parse(log(f"{ahead.month}/{ahead.day}"), import_year=ahead.year)
+        self.assertEqual((out["records"][0]["date_check"]["reason"], out["import_year"]), ("future", ahead.year))
+        self.assertEqual([q["code"] for q in out["questions"]], ["workout_date"])
+
     def test_a_label_before_its_date(self):
         text = """Bodyweight Jan 1, 2024: 171 lb
 Measurements 2024-01-14: Arms 13 in

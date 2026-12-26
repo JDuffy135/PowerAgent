@@ -221,7 +221,7 @@ Use **Training period coverage** in Trends to inspect two periods side by side. 
 
 ### Text imports
 
-In **Upload**, choose the record type and **Import text file**. Select UTF-8 text up to 2 MiB and 20,000 lines. Review the coverage report, including unfamiliar passages. Workout imports capture the unmarked weight fallback. To check the fallback as a group, choose **Review unmarked weights**.
+In **Upload**, choose the record type and **Import text file**. Select UTF-8 text up to 2 MiB and 20,000 lines. Review the coverage report, including unfamiliar passages. Enter an **Import year** if the file leaves years off its dates. Workout imports capture the unmarked weight fallback. To check the fallback as a group, choose **Review unmarked weights**.
 
 Resolve shared dates before matching duplicates. A decision changes the staged review. Use **Pause import** to leave, then **Resume import** on the same tab to continue. **Cancel import** removes the review. **Bypass all reviews** opens the summary with unanswered questions still pending. A previously deleted match requires individual selection for a new record.
 

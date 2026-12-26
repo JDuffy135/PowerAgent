@@ -78,7 +78,7 @@ def prepare(account, preview):
             items.append(dict(sequence=len(items), record=value, excerpt=excerpt, sources=ids, issues=questions[r["id"]],
                               answers={}, fingerprint=fingerprint_source(account, kind, [context, i]).hex()))
     return dict(kind=kind, items=items, coverage=report, passages=preview["passages"],
-                fallback=preview["fallback"], moves={}, confirmed=[], position=0, summary=False)
+                fallback=preview["fallback"], import_year=preview.get("import_year"), moves={}, confirmed=[], position=0, summary=False)
 
 
 def body_draft(kind, r):
@@ -106,6 +106,8 @@ def date_message(r):
     if not found:
         return "Check date before importing this record."
     written = r.get("original_date") or r["logged_on"]
+    if r.get("year_from_import") and found["reason"] == "future":
+        written = f'{written} with import year {r["logged_on"][:4]}'
     message = {"year": f"The year in {written} looks mistyped.", "future": f"{written} is in the future.",
                "far": f"{written} is far from the dates around it.",
                "missing": f"{written} has no year."}[found["reason"]]
@@ -800,6 +802,7 @@ class Plan:
         return dict(kind=self.kind, warning=self.state.get("warning"), records=records, questions=self.questions, totals=summary, moves=self.moves,
                     proposals=list(self.proposals.values()), closures=self.closures, orders=self.orders,
                     passages=passages, coverage=coverage, fallback=self.state.get("fallback"),
+                    import_year=self.state.get("import_year"),
                     library=list(self.library.values()), blocks=self.blocks, position=self.state["position"],
                     summary=self.state["summary"], review_units=self.state.get("review_units", False))
 
